@@ -35,7 +35,7 @@ export async function checkForUpdates() { // Esporta la funzione come asincrona
 
   autoUpdater.on('error', (err) => {
     log.error('Error in auto-updater.', err);
-    dialog.showErrorBox('Errore durante l\'aggiornamento', err.message);
+    // Solo nel registro: senza rete non deve bloccare l'avvio
   });
 
   autoUpdater.on('update-downloaded', (event, releaseNotes, releaseName) => {

@@ -9,19 +9,18 @@ export const useWsClientStore = defineStore("wsClient", {
         wsclient: (state) => state.wsc,
     },
     actions: {
-        init(){
-            const ws = new WebSocket('ws://localhost:28080?client-type=internal');
+        async init(){
             this.connected = false
+            // Il codice distingue questa finestra dalle pagine web
+            const token = await window.electron.getServerToken()
+            const ws = new WebSocket('ws://127.0.0.1:28080?client-type=internal&token=' + token);
             ws.onopen = () => {
-                console.log("UI Client connected with wss server")
                 this.connected = true
             };
             ws.onmessage = (message) => {
-                console.log("Received: '" + message.data + "'");
                 this.onMessageHook(JSON.parse(message.data))
             };
             ws.onclose = () => {
-                console.log('UI Client Disconnected');
                 this.connected = false
             };
             this.wsc = ws
@@ -29,9 +28,5 @@ export const useWsClientStore = defineStore("wsClient", {
         send(message){
             this.wsc.send(JSON.stringify(message));
         }
-
-        
     }
-
-  
 })

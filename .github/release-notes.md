@@ -19,4 +19,4 @@ Scaricare il file dall'elenco degli Assets qui sotto:
 ```mtc-repertoire-engine-<versione> Setup.exe```
 Il file non è firmato quindi Windows Defender apre una finestra di sicurezza, nella quale occorre scegliere "Ulteriori informazioni" e poi premere sul bottone "Esegui comunque".
 
-Successivamente, al primo avvio, al messaggio: Vuoi consentire alle reti pubbliche e private di accedere a questa app? Rispondere "Acconsento".
+Il software è raggiungibile solo dal PC su cui è in esecuzione e risponde solo a **MindTheCheck**: non serve consentire l'accesso alle reti nel firewall. Se una versione precedente aveva chiesto il permesso, si può togliere.
