@@ -140,7 +140,6 @@ export const useManagerStore = defineStore("manager", {
             window.electron.saveConfigData(jsondata)
         },
         messageDispatcher(msg){
-            console.log('Manager received message: ' + JSON.stringify(msg))
             if(msg.msgtype === 'setup.get-available-engines-ack'){
                 //this.engines = (msg.data)?msg.data:[]
                 let enginelist = (msg.data)?msg.data:[]
@@ -173,6 +172,13 @@ export const useManagerStore = defineStore("manager", {
                 // notify change
                 this.notifyChange()
                 this.notifyOptionsUpdated()
+            } else if(msg.msgtype === 'setup.test-engine-error'){
+                window.alert('Il file scelto non è un motore UCI utilizzabile.\n' + msg.data)
+            } else if(msg.msgtype === 'setup.boot-engine-error'){
+                this.currStatus = 'off'
+                window.alert('Non riesco ad avviare il motore.\n' + msg.data)
+            } else if(msg.msgtype === 'setup.engine-exited'){
+                this.currStatus = 'off'
             } else if(msg.msgtype === 'setup.boot-engine-ack'){
                 console.log('Engine test started ')
                 this.sendUci("uci")
