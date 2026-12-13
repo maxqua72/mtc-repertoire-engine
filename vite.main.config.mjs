@@ -10,9 +10,13 @@ export default defineConfig({
       formats: ['es'],
       fileName: (format, name) => `${name}.js`,
     },
-    rollupOptions: {
+    rolldownOptions: {
       // Componenti facoltativi di ws, non installati
       external: ['bufferutil', 'utf-8-validate'],
+      output: {
+        // Alcune dipendenze CommonJS usano require, che nei moduli ES non c'è
+        banner: "import { createRequire as __mtcRequire } from 'node:module'; const require = __mtcRequire(import.meta.url);",
+      },
     },
   },
 });

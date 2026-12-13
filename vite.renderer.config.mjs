@@ -29,8 +29,8 @@ export default defineConfig({
   plugins: [vue(), csp],
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
-      'chessground': resolve(__dirname, 'node_modules/chessground')
+      '@': resolve(import.meta.dirname, 'src'),
+      'chessground': resolve(import.meta.dirname, 'node_modules/chessground')
     }
   },
   build: {
