@@ -5,6 +5,17 @@ Può lavorare in due modalità:
 - uso esterno (come motore esterno a **MindTheCheck Openings Repertoire**)
 - uso locale (come interfaccia per analizzare posizioni identificate dal _FEN_)
 
+## Novità della versione 1.0.3
+**Aggiornamento di sicurezza, consigliato a tutti.** Nelle versioni precedenti un sito web aperto nel browser poteva collegarsi al software e avviare programmi presenti sul PC.
+
+- Il software risponde solo a **MindTheCheck** e solo dal PC su cui è in esecuzione.
+- Da **MindTheCheck** si possono avviare solo i motori già configurati.
+- Il motore si ferma quando si chiude la pagina che lo usa.
+- La mancanza di rete non blocca più l'avvio con un messaggio di errore.
+- Componenti aggiornati alle ultime versioni.
+
+I motori configurati e le loro impostazioni restano salvati.
+
 ## Caricamento dei motori
 Il software consente di caricare più motori istallati nel PC e di configurarli come si desidera (per profondità, memoria, linee visualizzate,...) in base alle caratteristiche del motore scelto. La configurazione rimane salvata.
 
