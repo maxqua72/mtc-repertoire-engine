@@ -39,8 +39,8 @@ afterEach(async () => {
   await server.close();
 });
 
-function connect({ type = 'external', origin = ORIGIN, token, host = '127.0.0.1' } = {}) {
-  const ws = new WebSocket(`ws://${host}:${port}?client-type=${type}${token ? '&token=' + token : ''}`, origin ? { origin } : {});
+function connect({ type = 'external', origin = ORIGIN, token, host = '127.0.0.1', v } = {}) {
+  const ws = new WebSocket(`ws://${host}:${port}?client-type=${type}${token ? '&token=' + token : ''}${v ? '&v=' + v : ''}`, origin ? { origin } : {});
   const seen = [];
   const client = {
     ws, seen,
@@ -151,12 +151,97 @@ test('finestra interna: prova, avvio e uso locale', async () => {
   assert.equal(data.name, 'Fake 1.0');
   assert.deepEqual(data.default.map((o) => o.name), ['Threads', 'Debug Log File']);
 
+  // L'analisi dalla finestra prende il motore, ma il web puo' riprenderselo
   const web = await connect();
-  win.send({ msgtype: 'setup.reboot-engine', engine: { path: fake }, mode: 'local' });
-  assert.equal(await web.closed, 'Disconnected by internal client');
+  web.send({ msgtype: 'setup.boot-engine', engine: { name: 'Fake 1.0' } });
+  await web.until(type('setup.boot-engine-ack'));
+  win.send({ msgtype: 'setup.boot-engine', engine: { path: fake } });
+  assert.equal(await web.closed, 'Engine taken by another client');
   await win.until(type('setup.boot-engine-ack'));
   const late = await connect();
-  assert.equal(await late.closed, 'Only internal clients are allowed');
+  late.send({ msgtype: 'setup.boot-engine', engine: { name: 'Fake 1.0' } });
+  await late.until(type('setup.boot-engine-ack'));
+  assert.equal((await win.until(type('setup.engine-exited'))).data, 'taken');
+});
+
+const openWindow = () => connect({ type: 'internal', origin: 'file://', token: TOKEN });
+const bootWeb = async (options) => {
+  const web = await connect(options);
+  web.send({ msgtype: 'setup.boot-engine', engine: { name: 'Fake 1.0' } });
+  await web.until(type('setup.boot-engine-ack'));
+  return web;
+};
+const state = (test) => (m) => m.msgtype === 'setup.status' && test(m.data);
+
+test('la finestra conosce lo stato del collegamento, il web no', async () => {
+  const win = await openWindow();
+  await win.until(state((s) => !s.connected));
+  const web = await bootWeb({ v: 2 });
+  await win.until(state((s) => s.connected && s.live && s.host === 'mindthecheck.com' && s.engine === 'Fake 1.0' && !s.searching));
+  web.uci('go depth 20');
+  await win.until(state((s) => s.searching && s.depth === 12 && s.nps === 4100000));
+  web.uci('stop');
+  await win.until(state((s) => s.engine && !s.searching && s.depth === 12));
+  win.seen.length = 0;
+  web.ws.close();
+  await win.until(state((s) => !s.connected && !s.engine));
+  assert.ok(!web.seen.some(type('setup.status')));
+});
+
+test('impostazioni cambiate con MindTheCheck collegato', async () => {
+  const web = await bootWeb({ v: 2 });
+  web.uci('go infinite');
+  await web.until(line('info string got go infinite'));
+  config = structuredClone(config);
+  config.engines[0].options = [
+    { name: 'SyzygyPath', type: 'string', value: 'E:\\tb' }, { name: 'Threads', type: 'spin', value: 4 },
+  ];
+  server.configChanged();
+  const { data } = await web.until(type('setup.engine-options'));
+  assert.deepEqual(data, { name: 'Fake 1.0', options: [{ name: 'Threads', type: 'spin', value: 4 }] });
+  // I percorsi li invia il server, ma solo a motore fermo
+  const changed = line('info string got setoption name SyzygyPath value E:\\tb');
+  web.uci('stop');
+  await web.until(line('bestmove e2e4'));
+  assert.ok(!web.seen.some(changed));
+  web.uci('isready');
+  await web.until(changed);
+  assert.equal(spawned.length, 1);
+});
+
+test('motore cambiato o rimosso con MindTheCheck collegato', async () => {
+  const web = await bootWeb({ v: 2 });
+  config = { ...config, 'current-engine': 1 };
+  server.configChanged();
+  await web.until(type('setup.current-engine-changed'));
+  web.ws.close();
+
+  // La versione precedente dell'app web continua finche' il motore esiste
+  const old = await bootWeb();
+  server.configChanged();
+  assert.equal(old.ws.readyState, WebSocket.OPEN);
+  config = { engines: [], 'current-engine': 0 };
+  server.configChanged();
+  assert.equal(await old.closed, 'No engine configured');
+  assert.ok(!old.seen.some(type('setup.current-engine-changed')));
+});
+
+test('provare un nuovo motore non interrompe MindTheCheck', async () => {
+  const win = await openWindow(), web = await bootWeb();
+  win.send({ msgtype: 'setup.test-engine', data: { path: fake, file: 'f' } });
+  await win.until(type('setup.test-engine-ack'));
+  web.uci('isready');
+  await web.until(line('info string got isready'));
+});
+
+test('la finestra lascia il motore', async () => {
+  const win = await openWindow();
+  win.send({ msgtype: 'setup.boot-engine', engine: { path: fake } });
+  await win.until(type('setup.boot-engine-ack'));
+  const exited = new Promise((r) => spawned[0].child.once('close', r));
+  win.send({ msgtype: 'setup.release-engine' });
+  await exited;
+  assert.ok(!win.seen.some(type('setup.engine-exited')));
 });
 
 test('messaggi troppo grandi', async () => {
