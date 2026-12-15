@@ -16,8 +16,10 @@ const changed = (name) => valueOf(name) !== def(name)?.default;
 const threadsMax = computed(() =>
   Math.min(limit('Threads') ?? Infinity, Math.max(store.cpus, valueOf('Threads'))));
 const fields = computed(() => [
-  def('Threads') && { name: 'Threads', label: t('threads'), icon: 'threads', max: threadsMax.value, note: t('threads_short', { n: store.cpus }) },
-  def('Hash') && { name: 'Hash', label: t('memory_mb'), icon: 'memory', max: limit('Hash'), suggest: Math.min(suggestedHash(store.memory), limit('Hash') ?? Infinity) },
+  def('Threads') && { name: 'Threads', label: t('threads'), icon: 'threads', max: threadsMax.value, note: t('threads_short', { n: store.cpus }),
+    // tutti i processori meno uno: il computer resta reattivo
+    suggest: Math.min(Math.max(1, store.cpus - 1), threadsMax.value), use: 'use_suggested_threads' },
+  def('Hash') && { name: 'Hash', label: t('memory_mb'), icon: 'memory', max: limit('Hash'), suggest: Math.min(suggestedHash(store.memory), limit('Hash') ?? Infinity), use: 'use_suggested' },
 ].filter(Boolean));
 </script>
 
@@ -30,7 +32,7 @@ const fields = computed(() => [
           @update:model-value="setOption(f.name, $event)" />
         <span v-if="f.note" class="hint">{{ f.note }}</span>
         <span v-if="f.suggest && valueOf(f.name) === f.suggest" class="hint">{{ t('suggested', { n: f.suggest }) }}</span>
-        <button v-else-if="f.suggest" type="button" class="link hint-link" :title="t('use_suggested', { n: f.suggest })"
+        <button v-else-if="f.suggest" type="button" class="link hint-link" :title="t(f.use, { n: f.suggest })"
           @click="setOption(f.name, f.suggest)">{{ t('suggested', { n: f.suggest }) }}</button>
         <button v-if="changed(f.name)" type="button" class="link hint-link" :title="t('default_value', { value: def(f.name).default })"
           @click="setOption(f.name, def(f.name).default)">{{ t('use_default') }}</button>
