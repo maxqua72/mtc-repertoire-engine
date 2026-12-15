@@ -17,7 +17,7 @@ const threadsMax = computed(() =>
   Math.min(limit('Threads') ?? Infinity, Math.max(store.cpus, valueOf('Threads'))));
 const fields = computed(() => [
   def('Threads') && { name: 'Threads', label: t('threads'), icon: 'threads', max: threadsMax.value, note: t('threads_short', { n: store.cpus }) },
-  def('Hash') && { name: 'Hash', label: t('memory_mb'), icon: 'memory', max: limit('Hash'), note: t('memory_short', { n: suggestedHash(store.memory) }) },
+  def('Hash') && { name: 'Hash', label: t('memory_mb'), icon: 'memory', max: limit('Hash'), suggest: Math.min(suggestedHash(store.memory), limit('Hash') ?? Infinity) },
 ].filter(Boolean));
 </script>
 
@@ -28,7 +28,10 @@ const fields = computed(() => [
       <div class="value">
         <NumberField :id="'opt-' + f.name" :model-value="valueOf(f.name)" :max="f.max" :class="{ changed: changed(f.name) }"
           @update:model-value="setOption(f.name, $event)" />
-        <span class="hint">{{ f.note }}</span>
+        <span v-if="f.note" class="hint">{{ f.note }}</span>
+        <span v-if="f.suggest && valueOf(f.name) === f.suggest" class="hint">{{ t('suggested', { n: f.suggest }) }}</span>
+        <button v-else-if="f.suggest" type="button" class="link hint-link" :title="t('use_suggested', { n: f.suggest })"
+          @click="setOption(f.name, f.suggest)">{{ t('suggested', { n: f.suggest }) }}</button>
         <button v-if="changed(f.name)" type="button" class="link hint-link" :title="t('default_value', { value: def(f.name).default })"
           @click="setOption(f.name, def(f.name).default)">{{ t('use_default') }}</button>
       </div>
