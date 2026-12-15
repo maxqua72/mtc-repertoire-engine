@@ -13,4 +13,6 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     return;
   }
   say('info string got ' + line);
+  if (line.startsWith('go')) say('info depth 12 multipv 1 score cp 30 nodes 9000 nps 4100000 pv e2e4');
+  if (line === 'stop') say('bestmove e2e4');
 }).on('close', () => process.exit(0));

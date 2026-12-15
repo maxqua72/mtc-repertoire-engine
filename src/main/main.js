@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, dialog, Menu, MenuItem, session, utilityProcess } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Menu, nativeImage, session, utilityProcess } from 'electron';
+import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -6,6 +7,8 @@ import started from 'electron-squirrel-startup';
 import Store from 'electron-store';
 import { checkForUpdates } from './updater.js';
 import { sanitizeConfig } from './policy.js';
+import { text } from './texts.js';
+import { DOT, GEAR_FRAMES } from './icons.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -19,6 +22,9 @@ const isDev = !app.isPackaged;
 const serverToken = randomBytes(32).toString('hex');
 
 const store = new Store();
+
+const language = () => store.get('language') ?? (app.getLocale().startsWith('it') ? 'it' : 'en');
+const t = (key) => text(language(), key);
 
 let mainWindow = null;
 let server = null;
@@ -48,35 +54,15 @@ function startServer() {
   });
 }
 
-function addAboutMenu() {
-  const menu = Menu.getApplicationMenu();
-  if (!menu) return;
-  const about = {
-    label: 'About',
-    click: () => dialog.showMessageBox({
-      type: 'info',
-      title: 'About',
-      message:
-        'MindTheCheck Repertoire Engine is a companion to MindTheCheck Openings Repertoire (OR).\n' +
-        'It allows the use of external chess engines (engines other than the one provided internally by OR) in External Usage mode. ' +
-        'In Local Usage mode, it analyzes positions provided by FEN strings. Engine options can be modified and saved for future analyses.\n\n' +
-        `Version: ${app.getVersion()}`,
-    }),
-  };
-  const help = menu.items.find((item) => item.role === 'help' || item.label === 'Help');
-  if (help?.submenu) {
-    if (help.submenu.items.length > 0) help.submenu.append(new MenuItem({ type: 'separator' }));
-    help.submenu.append(new MenuItem(about));
-  } else {
-    menu.append(new MenuItem({ label: 'Help', submenu: [about] }));
-  }
-  Menu.setApplicationMenu(menu);
-}
-
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 800,
-    height: 650,
+    title: 'MindTheCheck Repertoire Engine',
+    icon: image(GEAR_FRAMES[0]),
+    width: 1020,
+    height: 760,
+    minWidth: 720,
+    minHeight: 520,
+    backgroundColor: '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -84,7 +70,8 @@ function createWindow() {
       sandbox: true,
     },
   });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => { clearInterval(spinner); spinner = null; mainWindow = null; });
+  mainWindow.on('page-title-updated', (event) => event.preventDefault());
 
   // La finestra mostra solo la propria pagina
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -105,16 +92,70 @@ const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
 
 handle('get-server-token', () => serverToken);
 
+handle('get-app-info', () => ({
+  version: app.getVersion(),
+  language: language(),
+  cpus: os.availableParallelism(),
+  memory: Math.round(os.totalmem() / 2 ** 20), // MB
+  engines: store.get('engines') ?? [],
+  current: store.get('current-engine') ?? 0,
+}));
+
 handle('open-file-dialog', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile'],
-    filters: [{ name: 'All Files', extensions: ['*'] }],
+    title: t('choose_engine'),
+    filters: [
+      ...(process.platform === 'win32' ? [{ name: t('programs'), extensions: ['exe'] }] : []),
+      { name: t('all_files'), extensions: ['*'] },
+    ],
   });
   if (result.canceled || !result.filePaths[0]) return null;
   const file = path.normalize(result.filePaths[0]);
   chosenPaths.add(file);
   server?.postMessage({ type: 'approve-path', path: file });
   return { path: file, name: path.basename(file) };
+});
+
+// --- Stato visibile con la finestra ridotta a icona ---------------------------
+
+const APP_TITLE = 'MindTheCheck Repertoire Engine';
+
+/** Immagine con le versioni per schermi normali e ad alta densita'. */
+function image([normal, double]) {
+  const img = nativeImage.createFromDataURL(normal);
+  img.addRepresentation({ scaleFactor: 2, dataURL: double });
+  return img;
+}
+let gears = null;
+let connectedDot = null;
+let spinner = null;
+
+/** L'ingranaggio dell'icona gira mentre il motore calcola. */
+function spin(on) {
+  gears ??= GEAR_FRAMES.map(image);
+  if (on && !spinner) {
+    let frame = 0;
+    spinner = setInterval(() => {
+      frame = (frame + 1) % gears.length;
+      mainWindow?.setIcon(gears[frame]);
+    }, 90);
+  } else if (!on && spinner) {
+    clearInterval(spinner);
+    spinner = null;
+    mainWindow?.setIcon(gears[0]);
+  }
+}
+
+handle('set-activity', (state) => {
+  const connected = state?.connected === true;
+  const working = state?.working === true;
+  const parts = [connected && t('title_connected'), working && t('title_working')].filter(Boolean);
+  mainWindow.setTitle(parts.length ? `${APP_TITLE} — ${parts.join(', ')}` : APP_TITLE);
+  spin(working);
+  if (process.platform !== 'win32') return;
+  connectedDot ??= image(DOT);
+  mainWindow.setOverlayIcon(connected ? connectedDot : null, connected ? t('title_connected') : '');
 });
 
 handle('save-config-data', (data) => {
@@ -137,16 +178,15 @@ async function start() {
     console.error('Failed to start server:', error);
     dialog.showErrorBox(
       'MindTheCheck Repertoire Engine',
-      error.code === 'EADDRINUSE'
-        ? 'La porta 28080 è già usata da un altro programma.\nPort 28080 is already in use by another program.'
-        : error.message
+      error.code === 'EADDRINUSE' ? t('port_busy') : error.message
     );
     app.quit();
     return;
   }
-  addAboutMenu();
+  // Su macOS il menu serve per le scorciatoie di copia e incolla
+  if (!isDev && process.platform !== 'darwin') Menu.setApplicationMenu(null);
   createWindow();
-  if (!isDev) checkForUpdates();
+  if (!isDev) checkForUpdates(t);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

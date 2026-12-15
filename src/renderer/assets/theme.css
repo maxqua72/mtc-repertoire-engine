@@ -1,0 +1,92 @@
+/* Stessi colori di MindTheCheck Openings Repertoire (src/assets/theme.css) */
+:root {
+  --mtc-border: #e5e5e5;
+  --mtc-border-strong: #d4d4d4;
+  --mtc-bg-subtle: #fafafa;
+  --mtc-text: #171717;
+  --mtc-text-muted: #5f5f5f;
+  --mtc-link: #8f4e14;
+  --mtc-link-hover: #6b3a0f;
+  --mtc-btn-bg: #6c757d;
+  --mtc-btn-hover: #565e64;
+  --mtc-select-bg: #FFD580;
+  --mtc-line-bg: #E5F2E5;
+  --mtc-score: forestgreen;
+
+  --bs-body-color: var(--mtc-text);
+  --bs-border-radius: 4px;
+  --bs-body-font-size: 0.9375rem;
+}
+html, body, #app { height: 100%; }
+body { overflow: hidden; user-select: none; }
+
+.btn-main {
+  --bs-btn-bg: var(--mtc-btn-bg);
+  --bs-btn-border-color: var(--mtc-btn-bg);
+  --bs-btn-color: #fff;
+  --bs-btn-hover-bg: var(--mtc-btn-hover);
+  --bs-btn-hover-border-color: var(--mtc-btn-hover);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-active-bg: var(--mtc-btn-hover);
+  --bs-btn-active-border-color: var(--mtc-btn-hover);
+  --bs-btn-active-color: #fff;
+  --bs-btn-disabled-bg: var(--mtc-btn-bg);
+  --bs-btn-disabled-border-color: var(--mtc-btn-bg);
+  --bs-btn-disabled-color: #fff;
+}
+.btn-plain {
+  --bs-btn-bg: #fff;
+  --bs-btn-border-color: var(--mtc-border-strong);
+  --bs-btn-hover-bg: #f5f5f5;
+  --bs-btn-hover-border-color: var(--mtc-border-strong);
+  --bs-btn-active-bg: #ececea;
+  --bs-btn-active-border-color: var(--mtc-border-strong);
+  --bs-btn-disabled-border-color: var(--mtc-border-strong);
+}
+.link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--mtc-link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-align: left;
+}
+.link:hover { color: var(--mtc-link-hover); }
+.link:disabled { color: var(--mtc-text-muted); text-decoration: none; }
+.muted { color: var(--mtc-text-muted); }
+.hint { font-size: 0.8125rem; color: var(--mtc-text-muted); }
+
+button:focus-visible { outline: 2px solid var(--mtc-btn-bg); outline-offset: 1px; }
+.form-control:focus, .form-select:focus, .form-check-input:focus {
+  border-color: var(--mtc-btn-bg);
+  box-shadow: 0 0 0 0.2rem rgba(108, 117, 125, 0.25);
+}
+.form-check-input:checked { background-color: var(--mtc-text); border-color: var(--mtc-text); }
+
+/* riga con nome e spiegazione a sinistra, valore a destra */
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--mtc-border);
+}
+.setting .form-control, .setting .form-select { width: 120px; flex: none; }
+
+dialog {
+  border: 1px solid var(--mtc-border-strong);
+  border-radius: 8px;
+  padding: 0;
+  color: var(--mtc-text);
+  width: min(560px, calc(100vw - 48px));
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+dialog header { padding: 14px 20px; border-bottom: 1px solid var(--mtc-border); font-weight: 600; }
+dialog footer { display: flex; gap: 8px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--mtc-border); }
+
+/* impostazione diversa dal valore predefinito, come nella versione 1.0 */
+.form-control.changed, .form-select.changed { border-color: var(--mtc-select-bg); box-shadow: inset 0 0 0 1px var(--mtc-select-bg); }
+.form-check-input.changed { outline: 2px solid var(--mtc-select-bg); outline-offset: 1px; }

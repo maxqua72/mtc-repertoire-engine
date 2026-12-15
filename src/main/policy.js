@@ -104,6 +104,29 @@ export function textOptionCommands(engine) {
 }
 
 /**
+ * Differenza tra le opzioni salvate prima e dopo una modifica. Un'opzione tolta
+ * e' tornata al valore predefinito del motore, che va inviato.
+ * `web`: opzioni per la pagina web; `text`: comandi che il server invia da solo.
+ */
+export function optionChanges(before, after) {
+  const value = (o) => JSON.stringify(o?.value);
+  const list = [];
+  for (const o of after.options ?? []) {
+    const old = (before.options ?? []).find((b) => same(b.name, o.name));
+    if (value(old) !== value(o)) list.push(o);
+  }
+  for (const o of before.options ?? []) {
+    if ((after.options ?? []).some((a) => same(a.name, o.name))) continue;
+    const def = (after.default ?? []).find((d) => same(d.name, o.name));
+    if (def) list.push({ name: o.name, type: def.type, value: def.default });
+  }
+  const changed = { ...after, options: list };
+  return { web: publicEngine(changed).options, text: textOptionCommands(changed) };
+}
+
+const LANGUAGES = ['it', 'en'];
+
+/**
  * Motore scelto da una pagina web: solo tra quelli configurati e solo per
  * nome. Un percorso inviato dal client viene ignorato. A parita' di nome
  * vince il motore corrente.
@@ -159,5 +182,6 @@ export function sanitizeConfig(data, isApprovedPath) {
   if (Number.isInteger(data?.['current-engine']) && data['current-engine'] >= 0) {
     result['current-engine'] = data['current-engine'];
   }
+  if (LANGUAGES.includes(data?.language)) result.language = data.language;
   return result;
 }

@@ -15,6 +15,7 @@ let server = null;
 parent.on('message', async ({ data }) => {
   if (data.type === 'config') {
     config = data.config;
+    server?.configChanged();
   } else if (data.type === 'approve-path') {
     approved.add(data.path);
   } else if (data.type === 'start') {

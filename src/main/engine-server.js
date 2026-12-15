@@ -5,11 +5,12 @@ import { timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   MAX_MESSAGE, isAllowedOrigin, filterExternalCommand, publicEngine,
-  textOptionCommands, resolveExternalEngine, parseUciOption, lineSplitter,
+  textOptionCommands, optionChanges, resolveExternalEngine, parseUciOption, lineSplitter,
 } from './policy.js';
 
 const QUIT_TIMEOUT = 2000;
 const TEST_TIMEOUT = 15000;
+const STATUS_INTERVAL = 500; // durante l'analisi arrivano decine di righe al secondo
 
 const sameToken = (a, b) => {
   const x = Buffer.from(String(a ?? ''));
@@ -32,14 +33,59 @@ export function createEngineServer({
   port, token, getConfig, isApprovedPath, dev = false, spawnEngine = spawn,
 }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
-  let allowInternalOnly = false;
-  let current = null; // { child, owner, engine, expectedExit, exited }
+  let current = null; // { child, owner, engine, expectedExit, exited, searching, depth, nps, pending }
+  const children = new Set();
   let queue = Promise.resolve();
 
   const send = (ws, message) => {
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
   };
   const isExternal = (ws) => ws.clientType === 'external';
+
+  // --- Stato per la finestra ---------------------------------------------
+
+  function status() {
+    const web = [...wss.clients].filter((c) => isExternal(c) && c.readyState === WebSocket.OPEN);
+    const run = current && isExternal(current.owner) ? current : null;
+    const page = run?.owner ?? web.at(-1);
+    return {
+      connected: web.length > 0,
+      host: page?.host ?? null,
+      // falso: versione dell'app web che legge le impostazioni solo al collegamento
+      live: !!page?.live,
+      engine: run?.engine.name ?? null,
+      path: run?.engine.path ?? null,
+      searching: !!run?.searching,
+      depth: run?.depth ?? null,
+      nps: run?.nps ?? null,
+    };
+  }
+
+  let statusTimer = null;
+  let closing = false;
+  function pushStatus() {
+    clearTimeout(statusTimer);
+    statusTimer = null;
+    if (closing) return;
+    const message = { msgtype: 'setup.status', data: status() };
+    for (const c of wss.clients) if (!isExternal(c)) send(c, message);
+  }
+  function pushStatusSoon() {
+    statusTimer ??= setTimeout(pushStatus, STATUS_INTERVAL);
+  }
+
+  function trackAnalysis(run, line) {
+    if (line.startsWith('bestmove')) {
+      run.searching = false;
+      pushStatus();
+    } else if (run.searching && line.startsWith('info ')) {
+      const depth = line.match(/ depth (\d+)/);
+      const nps = line.match(/ nps (\d+)/);
+      if (depth) run.depth = Number(depth[1]);
+      if (nps) run.nps = Number(nps[1]);
+      if (depth || nps) pushStatusSoon();
+    }
+  }
 
   // --- Processo del motore ---------------------------------------------
 
@@ -49,7 +95,8 @@ export function createEngineServer({
     const child = spawnEngine(engine.path, [], {
       cwd: path.dirname(engine.path), windowsHide: true, shell: false,
     });
-    const run = { child, owner, engine, expectedExit: false };
+    const run = { child, owner, engine, expectedExit: false, searching: false };
+    children.add(child);
     run.started = new Promise((resolve, reject) => {
       child.once('spawn', resolve);
       child.once('error', reject);
@@ -63,29 +110,36 @@ export function createEngineServer({
     child.stderr.resume();
     child.stdin.on('error', () => {}); // EPIPE: il motore e' gia' uscito
     run.exited.then(() => {
-      if (current === run) current = null;
+      children.delete(child);
+      if (current === run) {
+        current = null;
+        pushStatusSoon(); // non subito: forse ne sta partendo un altro
+      }
       if (run.expectedExit) return;
       if (isExternal(owner)) owner.close(1011, 'Engine terminated');
       else send(owner, { msgtype: 'setup.engine-exited' });
     });
-    current = run;
     return run;
   }
 
-  async function stopCurrent(nextOwner) {
-    const run = current;
-    if (!run) return;
+  async function stopRun(run) {
     run.expectedExit = true;
     run.child.stdin.write('quit\n');
     const timer = setTimeout(() => run.child.kill(), QUIT_TIMEOUT);
     await run.exited;
     clearTimeout(timer);
+  }
+
+  async function stopCurrent(nextOwner, reason = 'Engine taken by another client') {
+    const run = current;
+    if (!run) return;
+    await stopRun(run);
     if (current === run) current = null;
     // Chi usava il motore non ricevera' piu' risposte: meglio chiudere, cosi'
     // l'app web torna al motore interno
-    if (run.owner !== nextOwner && isExternal(run.owner)) {
-      run.owner.close(1000, 'Engine taken by another client');
-    }
+    if (run.owner === nextOwner) return;
+    if (isExternal(run.owner)) run.owner.close(1000, reason);
+    else send(run.owner, { msgtype: 'setup.engine-exited', data: 'taken' });
   }
 
   // Gli avvii vanno uno alla volta, altrimenti partono due motori insieme
@@ -103,11 +157,15 @@ export function createEngineServer({
         if (isExternal(ws) && line.trim() === 'uciok') {
           for (const cmd of textOptionCommands(engine)) run.child.stdin.write(cmd + '\n');
         }
+        trackAnalysis(run, line);
         send(ws, { msgtype: 'uci.ack', data: line });
       });
+      current = run;
       run.started.catch(() => {});
       await run.started;
+      pushStatus();
       send(ws, { msgtype: 'setup.boot-engine-ack' });
+      configChanged(); // la scelta puo' essere cambiata durante l'avvio
     } catch (err) {
       if (run) run.expectedExit = true;
       refuseBoot(ws, err.message);
@@ -121,9 +179,11 @@ export function createEngineServer({
     if (isExternal(ws)) ws.close(1000, 'Engine not available');
   }
 
-  /** Avvia un file appena scelto per leggerne nome e opzioni. */
-  const testEngine = (ws, { path: file, file: name }) => enqueue(async () => {
-    await stopCurrent(ws);
+  /**
+   * Avvia un file appena scelto per leggerne nome e opzioni. Il motore in uso
+   * non si tocca: si puo' aggiungerne uno mentre MindTheCheck analizza.
+   */
+  const testEngine = async (ws, { path: file, file: name }) => {
     const data = { path: file, file: name, name: '', default: [] };
     const fail = (reason) => send(ws, { msgtype: 'setup.test-engine-error', data: reason });
     try {
@@ -148,13 +208,13 @@ export function createEngineServer({
         new Promise((resolve) => { timer = setTimeout(resolve, TEST_TIMEOUT, false); }),
       ]);
       clearTimeout(timer);
-      await stopCurrent(ws);
+      await stopRun(run);
       if (ok) send(ws, { msgtype: 'setup.test-engine-ack', data: { ...data, name: data.name || name } });
       else fail('not-uci');
     } catch (err) {
       fail(err.message);
     }
-  });
+  };
 
   // --- Messaggi --------------------------------------------------------
 
@@ -168,22 +228,11 @@ export function createEngineServer({
   }
 
   function onInternalMessage(ws, message) {
-    const config = getConfig();
     switch (message.msgtype) {
-      case 'setup.get-available-engines':
-        return send(ws, { msgtype: 'setup.get-available-engines-ack', data: config.engines });
-      case 'setup.get-current-engine': {
-        const engine = config.engines?.[config['current-engine'] ?? 0];
-        return engine && send(ws, { msgtype: 'setup.get-current-engine-ack', data: engine });
-      }
       case 'setup.boot-engine':
         return bootInternal(ws, message.engine);
-      case 'setup.reboot-engine':
-        allowInternalOnly = message.mode === 'local';
-        for (const c of wss.clients) {
-          if (isExternal(c)) c.close(1000, 'Disconnected by internal client');
-        }
-        return bootInternal(ws, message.engine);
+      case 'setup.release-engine':
+        return enqueue(() => (current?.owner === ws ? stopCurrent(ws) : undefined));
       case 'setup.test-engine':
         if (typeof message.data?.path !== 'string' || !isApprovedPath(message.data.path)) {
           return send(ws, { msgtype: 'setup.test-engine-error', data: 'file not chosen by the user' });
@@ -219,19 +268,25 @@ export function createEngineServer({
         const command = filterExternalCommand(message.ucicmd, current.engine);
         if (command === null) return console.warn('External command ignored');
         if (command === 'quit') current.expectedExit = true;
+        // Le opzioni si cambiano solo a motore fermo
+        if (current.pending && !current.searching && command !== 'stop') {
+          for (const cmd of current.pending) current.child.stdin.write(cmd + '\n');
+          current.pending = null;
+        }
         current.child.stdin.write(command + '\n');
+        if (command.startsWith('go')) {
+          Object.assign(current, { searching: true, depth: null, nps: null });
+          pushStatus();
+        }
       }
     }
   }
 
   wss.on('connection', (ws) => {
-    if (isExternal(ws) && allowInternalOnly) {
-      ws.close(1000, 'Only internal clients are allowed');
-      return;
-    }
     ws.on('error', (err) => console.error('Client error:', err.message));
     ws.on('close', () => {
       // Senza questo il motore resterebbe a calcolare per nessuno
+      pushStatus();
       if (current?.owner === ws) enqueue(() => (current?.owner === ws ? stopCurrent(ws) : undefined));
     });
     ws.on('message', (raw) => {
@@ -246,7 +301,34 @@ export function createEngineServer({
       else onInternalMessage(ws, message);
     });
     send(ws, { msgtype: 'setup.connected' });
+    pushStatus();
   });
+
+  /**
+   * La finestra ha salvato la configurazione: il motore in uso da MindTheCheck
+   * si adegua subito, senza interrompere il collegamento.
+   */
+  function configChanged() {
+    const run = current;
+    if (!run || !isExternal(run.owner)) return;
+    const config = getConfig();
+    const engines = config.engines ?? [];
+    const updated = engines.find((e) => e.path === run.engine.path);
+    const chosen = engines[config['current-engine'] ?? 0];
+    if (updated) {
+      const { web, text } = optionChanges(run.engine, updated);
+      run.engine = updated;
+      if (text.length) run.pending = [...(run.pending ?? []), ...text];
+      if (web.length) send(run.owner, { msgtype: 'setup.engine-options', data: { name: updated.name, options: web } });
+    }
+    if (run.owner.live && chosen && chosen.path !== run.engine.path) {
+      send(run.owner, { msgtype: 'setup.current-engine-changed' });
+    } else if (!updated) {
+      const reason = engines.length ? 'Engine not available' : 'No engine configured';
+      enqueue(() => (current === run ? stopCurrent(null, reason) : undefined));
+    }
+    pushStatus();
+  }
 
   // --- Connessioni -----------------------------------------------------
 
@@ -272,6 +354,11 @@ export function createEngineServer({
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.clientType = type;
+      if (type === 'external') {
+        ws.host = new URL(req.headers.origin).host.replace(/^www\./, '');
+        // Dalla versione 2 l'app web accetta cambi di impostazioni e di motore
+        ws.live = Number(new URL(req.url, 'ws://localhost').searchParams.get('v')) >= 2;
+      }
       wss.emit('connection', ws, req);
     });
   }
@@ -299,11 +386,12 @@ export function createEngineServer({
       });
       return bound;
     },
+    configChanged,
     async close() {
-      if (current) {
-        current.expectedExit = true;
-        current.child.kill();
-      }
+      closing = true;
+      clearTimeout(statusTimer);
+      if (current) current.expectedExit = true;
+      for (const child of children) child.kill();
       for (const c of wss.clients) c.terminate();
       await Promise.all(servers.map((s) => new Promise((resolve) => s.close(resolve))));
     },

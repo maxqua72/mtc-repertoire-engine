@@ -4,6 +4,7 @@ const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 module.exports = {
   packagerConfig: {
     asar: true,
+    icon: 'assets/icon', // .ico su Windows
     out: 'out/make',
   },
   rebuildConfig: {},
@@ -12,6 +13,7 @@ module.exports = {
       name: '@electron-forge/maker-squirrel',
       config: {
         authors: 'maxqua72',
+        setupIcon: 'assets/icon.ico',
         description: 'Application to load and use local chess engines as external engine for Mind The Check Openings Repertoire'
       }
     },

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isAllowedOrigin, filterExternalCommand, publicEngine, textOptionCommands,
+  isAllowedOrigin, filterExternalCommand, publicEngine, textOptionCommands, optionChanges,
   resolveExternalEngine, parseUciOption, lineSplitter, sanitizeConfig, MAX_COMMAND,
 } from '../src/main/policy.js';
 
@@ -57,6 +57,14 @@ test('nessun percorso verso il web', () => {
   assert.deepEqual(textOptionCommands(engine), ['setoption name SyzygyPath value D:\\tb']);
 });
 
+test('differenze tra le opzioni', () => {
+  const after = { ...engine, options: [{ name: 'Ponder', type: 'check', value: true }, engine.options[1]] };
+  assert.deepEqual(optionChanges(engine, after), {
+    web: [{ name: 'Ponder', type: 'check', value: true }, { name: 'Threads', type: 'spin', value: 1 }], text: [],
+  });
+  assert.deepEqual(optionChanges(engine, engine), { web: [], text: [] });
+});
+
 test('motore solo tra quelli configurati', () => {
   const a = { name: 'X', path: 'a' }, b = { name: 'X', path: 'b' }, c = { name: 'Y', path: 'c' };
   const config = { engines: [a, b, c], 'current-engine': 1 };
@@ -73,6 +81,8 @@ test('configurazione dalla finestra', () => {
     sanitizeConfig({ engines: [ok, { name: 'B', path: 'altro' }, null], 'current-engine': 0, 'allowed-origins': ['x'] }, (p) => p === 'scelto'),
     { engines: [ok], 'current-engine': 0 }
   );
+  assert.deepEqual(sanitizeConfig({ language: 'en' }, () => false).language, 'en');
+  assert.equal('language' in sanitizeConfig({ language: 'xx' }, () => false), false);
 });
 
 test('lettura del motore', () => {
