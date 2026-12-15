@@ -8,7 +8,9 @@ import { findOption, optionValue, parseInfo } from './uci.js';
  * @param onChange  riceve { state, info? , error? } a ogni novita'
  */
 export class Analysis {
-  constructor(send, onChange) {
+  /** @param bootLimit  millisecondi oltre i quali un motore che non risponde si lascia */
+  constructor(send, onChange, bootLimit = 30000) {
+    this.bootLimit = bootLimit;
     this.send = send;
     this.onChange = onChange;
     this.state = 'off';
@@ -52,6 +54,13 @@ export class Analysis {
     this.sent.clear();
     this.stopping = false;
     this.setState('booting');
+    clearTimeout(this.bootTimer);
+    this.bootTimer = setTimeout(() => {
+      this.next = null;
+      this.send({ msgtype: 'setup.release-engine' });
+      this.reset({ error: 'boot_timeout' });
+    }, this.bootLimit);
+    this.bootTimer.unref?.(); // nelle prove con Node non tiene vivo il processo
     this.send({ msgtype: 'setup.boot-engine', engine: this.engine });
   }
 
@@ -64,6 +73,7 @@ export class Analysis {
   }
 
   reset(extra) {
+    clearTimeout(this.bootTimer);
     this.sent.clear();
     this.stopping = false;
     this.setState('off', extra);
@@ -116,6 +126,7 @@ export class Analysis {
   }
 
   ready() {
+    clearTimeout(this.bootTimer);
     this.stopping = false;
     this.state = 'ready';
     if (!this.next) this.setState('ready');

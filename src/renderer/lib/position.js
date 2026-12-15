@@ -53,12 +53,15 @@ export function formatScore({ cp, mate }, turn) {
 }
 
 // Formula di Lichess: https://github.com/lichess-org/lila/pull/11148
-function winningChances({ cp, mate }) {
+export function winningChances({ cp, mate }) {
   const value = mate === undefined
     ? Math.min(Math.max(-1000, cp), 1000)
     : (21 - Math.min(10, Math.abs(mate))) * 100 * Math.sign(mate);
   return 2 / (1 + Math.exp(-0.00368208 * value)) - 1;
 }
+
+/** Vantaggio del Bianco tra -1 e 1, per la barra accanto alla scacchiera. */
+export const whiteChances = (line, turn) => winningChances(line) * (turn === 'white' ? 1 : -1);
 
 /** Frecce delle mosse quasi equivalenti alla migliore: piu' sottili se peggiori. */
 export function arrowsFor(lines) {

@@ -2,6 +2,14 @@ import { reactive } from 'vue';
 
 const MESSAGES = {
   it: {
+    remove_named: 'Rimuovi {engine}',
+    in_use: 'in uso',
+    threads_short: 'su {n}',
+    memory_short: 'MB, consigliati {n}',
+    white: 'Bianco',
+    black: 'Nero',
+    gauge: 'Barra della valutazione',
+    error_boot_timeout: 'Il motore non risponde. Prova a ridurre la memoria o scegli un altro motore.',
     engines: 'Motori',
     add_engine: 'Aggiungi motore',
     adding: 'Controllo il motore…',
@@ -72,6 +80,14 @@ const MESSAGES = {
     error_server: 'Il servizio locale si è interrotto. Chiudi e riapri l\'applicazione.',
   },
   en: {
+    remove_named: 'Remove {engine}',
+    in_use: 'in use',
+    threads_short: 'of {n}',
+    memory_short: 'MB, {n} recommended',
+    white: 'White',
+    black: 'Black',
+    gauge: 'Evaluation bar',
+    error_boot_timeout: 'The engine does not answer. Try less memory or choose another engine.',
     engines: 'Engines',
     add_engine: 'Add engine',
     adding: 'Checking the engine…',

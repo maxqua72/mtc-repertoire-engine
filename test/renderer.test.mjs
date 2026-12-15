@@ -102,3 +102,12 @@ test('analisi: altro motore, motore chiuso, avvio non riuscito', () => {
   a.start({ fen: 'A', depth: 5, lines: 1, engine: { ...engine, path: 'b.exe' } });
   assert.deepEqual(take(), ['setup.boot-engine']);
 });
+
+test('analisi: un motore che non risponde si lascia', async () => {
+  const sent = [], seen = [];
+  const a = new Analysis((m) => sent.push(m.msgtype), (c) => seen.push(c), 20);
+  a.start({ fen: 'A', depth: 5, lines: 1, engine });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(sent, ['setup.boot-engine', 'setup.release-engine']);
+  assert.deepEqual(seen.at(-1), { state: 'off', error: 'boot_timeout' });
+});

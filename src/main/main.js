@@ -55,7 +55,7 @@ function startServer() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 940,
+    width: 1020,
     height: 760,
     minWidth: 720,
     minHeight: 520,

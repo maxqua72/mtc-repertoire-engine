@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { t } from '../i18n.js';
+import Icon from './Icon.vue';
 import { describeLine, formatScore, turnOf } from '../lib/position.js';
 
 const props = defineProps({ fen: String, line: Object });
@@ -20,7 +21,7 @@ const moves = computed(() => describeLine(props.fen, props.line.moves));
     </span>
     <button type="button" class="toggle" :aria-expanded="open" :title="t(open ? 'collapse' : 'expand')"
       :aria-label="t(open ? 'collapse' : 'expand')" @click="open = !open">
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path :d="open ? 'm3 10 5-5 5 5' : 'm3 6 5 5 5-5'" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      <Icon :name="open ? 'collapse' : 'expand'" />
     </button>
   </div>
 </template>

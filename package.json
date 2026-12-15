@@ -37,6 +37,7 @@
   },
   "license": "AGPL-3.0-or-later",
   "dependencies": {
+    "@lucide/vue": "^1.92.0",
     "bootstrap": "^5.3.9",
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1",
