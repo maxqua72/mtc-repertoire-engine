@@ -6,12 +6,13 @@ La finestra ha due schede:
 - **Analisi locale**: il motore analizza una posizione scelta da te
 
 ## Novità della versione 1.1.0
-- **Finestra nuova**, in italiano e inglese, con i motori sempre in vista a sinistra.
-- **Stato del collegamento**: si vede se MindTheCheck è collegato, a che profondità sta lavorando il motore e a quale velocità.
-- **Processori e memoria** in primo piano, con i valori disponibili e consigliati. Le altre impostazioni sono in "Tutte le impostazioni".
+- **Finestra nuova**, in italiano e inglese. Il motore si sceglie da un menu sul suo nome, con accanto il percorso del file; dallo stesso menu si aggiungono e si rimuovono i motori.
+- **Processori e memoria** in primo piano, con un valore consigliato che si imposta con un clic. Le altre impostazioni sono in "Tutte le impostazioni", con una breve spiegazione per le più comuni. I valori diversi da quelli predefiniti sono evidenziati e si ripristinano con "predefinito".
+- **Stato del collegamento**: la spina sulla scheda "Con MindTheCheck" mostra se MindTheCheck è collegato; si vedono anche profondità e velocità del motore al lavoro.
+- **Anche con la finestra ridotta a icona**: l'ingranaggio dell'icona gira mentre il motore calcola e un pallino verde indica il collegamento con MindTheCheck.
 - **Modifiche subito valide** con la prossima versione di MindTheCheck, senza spegnere e riaccendere "Motore esterno". Con la versione attuale valgono dal collegamento successivo.
-- **Motori**: si possono rimuovere, e aggiungerne uno non interrompe più l'analisi in corso.
-- **Analisi locale**: le mosse si giocano sulla scacchiera o cliccando sulle linee, si torna alla mossa precedente e si ruota la scacchiera.
+- **Analisi locale**: barra della valutazione accanto alla scacchiera, come in MindTheCheck, e barra con vittoria, patta e sconfitta (_WDL_). La scacchiera segue la dimensione della finestra; le mosse si giocano sulla scacchiera o cliccando sulle linee, si torna alla mossa precedente e si ruota la scacchiera.
+- **Motore che non risponde**: dopo 30 secondi viene lasciato, con un messaggio, invece di restare in attesa.
 - Non c'è più da scegliere tra uso esterno e locale: il motore va a chi lo chiede per ultimo.
 
 I motori configurati e le loro impostazioni restano salvati.
@@ -20,7 +21,7 @@ I motori configurati e le loro impostazioni restano salvati.
 Aggiungi un motore, poi in **MindTheCheck Openings Repertoire** apri il menu _Altro_ e accendi "_Motore esterno_": le posizioni visitate vengono valutate dal motore scelto al posto di quello interno.
 
 ## Analisi locale
-Incolla una posizione nel campo _FEN_ o gioca le mosse sulla scacchiera, poi premi _Analizza_. Oltre alla valutazione si vede la stima di vittoria, patta e sconfitta (_WDL_), se il motore la fornisce.
+Incolla una posizione nel campo _FEN_ o gioca le mosse sulla scacchiera, poi premi _Analizza_. Oltre alla valutazione si vedono la barra accanto alla scacchiera e la stima di vittoria, patta e sconfitta (_WDL_), se il motore la fornisce.
 
 ## Istallazione
 Scaricare il file dall'elenco degli Assets qui sotto:
