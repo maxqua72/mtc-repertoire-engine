@@ -8,6 +8,7 @@ import Store from 'electron-store';
 import { checkForUpdates } from './updater.js';
 import { sanitizeConfig } from './policy.js';
 import { text } from './texts.js';
+import { DOT, GEAR_FRAMES } from './icons.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -56,6 +57,7 @@ function startServer() {
 function createWindow() {
   mainWindow = new BrowserWindow({
     title: 'MindTheCheck Repertoire Engine',
+    icon: image(GEAR_FRAMES[0]),
     width: 1020,
     height: 760,
     minWidth: 720,
@@ -68,7 +70,7 @@ function createWindow() {
       sandbox: true,
     },
   });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => { clearInterval(spinner); spinner = null; mainWindow = null; });
   mainWindow.on('page-title-updated', (event) => event.preventDefault());
 
   // La finestra mostra solo la propria pagina
@@ -119,35 +121,41 @@ handle('open-file-dialog', async () => {
 
 const APP_TITLE = 'MindTheCheck Repertoire Engine';
 
-/** Pallino verde 16x16 per l'icona nella barra delle applicazioni: pieno o ad anello. */
-function dot(filled) {
-  const size = 16, pixels = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const d = Math.hypot(x - 7.5, y - 7.5);
-      const inside = filled ? d <= 7 : d <= 7 && d >= 4;
-      const edge = filled ? d <= 7.6 : d <= 7.6 && d >= 3.4;
-      if (!edge) continue;
-      const alpha = inside ? 255 : 110;
-      // BGRA premoltiplicato: forestgreen #228B22 con bordo bianco sottile
-      const i = (y * size + x) * 4;
-      const [b, g, r] = d > 6.6 && filled ? [255, 255, 255] : [0x22, 0x8b, 0x22];
-      pixels[i] = (b * alpha) / 255; pixels[i + 1] = (g * alpha) / 255; pixels[i + 2] = (r * alpha) / 255; pixels[i + 3] = alpha;
-    }
-  }
-  return nativeImage.createFromBitmap(pixels, { width: size, height: size });
+/** Immagine con le versioni per schermi normali e ad alta densita'. */
+function image([normal, double]) {
+  const img = nativeImage.createFromDataURL(normal);
+  img.addRepresentation({ scaleFactor: 2, dataURL: double });
+  return img;
 }
-let dots = null;
+let gears = null;
+let connectedDot = null;
+let spinner = null;
+
+/** L'ingranaggio dell'icona gira mentre il motore calcola. */
+function spin(on) {
+  gears ??= GEAR_FRAMES.map(image);
+  if (on && !spinner) {
+    let frame = 0;
+    spinner = setInterval(() => {
+      frame = (frame + 1) % gears.length;
+      mainWindow?.setIcon(gears[frame]);
+    }, 90);
+  } else if (!on && spinner) {
+    clearInterval(spinner);
+    spinner = null;
+    mainWindow?.setIcon(gears[0]);
+  }
+}
 
 handle('set-activity', (state) => {
   const connected = state?.connected === true;
   const working = state?.working === true;
   const parts = [connected && t('title_connected'), working && t('title_working')].filter(Boolean);
   mainWindow.setTitle(parts.length ? `${APP_TITLE} — ${parts.join(', ')}` : APP_TITLE);
+  spin(working);
   if (process.platform !== 'win32') return;
-  dots ??= { working: dot(true), connected: dot(false) };
-  const key = working ? 'working' : connected ? 'connected' : null;
-  mainWindow.setOverlayIcon(key ? dots[key] : null, key ? parts.join(', ') : '');
+  connectedDot ??= image(DOT);
+  mainWindow.setOverlayIcon(connected ? connectedDot : null, connected ? t('title_connected') : '');
 });
 
 handle('save-config-data', (data) => {
