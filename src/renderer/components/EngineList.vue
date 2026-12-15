@@ -63,14 +63,14 @@ ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
 li { display: flex; align-items: stretch; }
 li:hover { background: #f0f0ee; }
 li.selected { background: var(--mtc-select-bg); }
-button { border: 0; background: none; }
+.pick, .remove { border: 0; background: none; }
 .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 4px 8px 14px; text-align: left; overflow-wrap: anywhere; }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .dot.on { background: var(--mtc-score); }
 .remove { flex: none; padding: 0 12px; color: var(--mtc-text-muted); opacity: 0; }
 li:hover .remove, li.selected .remove, .remove:focus-visible { opacity: 1; }
 .remove:hover { color: #b02a37; }
-button:focus-visible { outline-offset: -2px; }
+.pick:focus-visible, .remove:focus-visible { outline-offset: -2px; }
 .add { display: flex; align-items: center; gap: 6px; margin: 10px 16px; align-self: flex-start; }
 .version { margin: auto 16px 0; }
 .confirm { width: min(440px, calc(100vw - 48px)); }
