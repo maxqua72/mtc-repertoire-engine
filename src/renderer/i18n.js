@@ -2,6 +2,11 @@ import { reactive } from 'vue';
 
 const MESSAGES = {
   it: {
+    memory_mb: 'Memoria (MB)',
+    use_default: 'predefinito',
+    changed_hint: 'Diverso dal valore predefinito',
+    tab_connected: 'Collegato a MindTheCheck',
+    tab_disconnected: 'Non collegato',
     remove_named: 'Rimuovi {engine}',
     in_use: 'in uso',
     threads_short: 'su {n}',
@@ -80,6 +85,11 @@ const MESSAGES = {
     error_server: 'Il servizio locale si è interrotto. Chiudi e riapri l\'applicazione.',
   },
   en: {
+    memory_mb: 'Memory (MB)',
+    use_default: 'default',
+    changed_hint: 'Different from the default value',
+    tab_connected: 'Connected to MindTheCheck',
+    tab_disconnected: 'Not connected',
     remove_named: 'Remove {engine}',
     in_use: 'in use',
     threads_short: 'of {n}',
@@ -158,6 +168,57 @@ const MESSAGES = {
     error_server: 'The local service stopped. Close and open the application again.',
   },
 };
+
+// Spiegazioni delle impostazioni piu' comuni: il protocollo UCI non ne manda
+const OPTION_HELP = {
+  it: {
+    Threads: 'Quanti processori usa il motore. Più processori, analisi più rapida; ne restano meno per gli altri programmi.',
+    Hash: 'Memoria per ricordare le posizioni già viste. Più memoria aiuta nelle analisi lunghe; troppa rallenta l\'avvio.',
+    'Clear Hash': 'Svuota la memoria delle posizioni già viste.',
+    Ponder: 'Il motore pensa anche durante il turno dell\'avversario. Non serve per l\'analisi.',
+    MultiPV: 'Quante linee diverse mostra il motore.',
+    'Skill Level': 'Forza di gioco, da 0 a 20. Sotto 20 il motore sbaglia di proposito: per l\'analisi lascialo a 20.',
+    'Move Overhead': 'Millisecondi tenuti di riserva per ogni mossa nelle partite a tempo. Non conta nell\'analisi.',
+    nodestime: 'Usa i nodi al posto del tempo per le partite a tempo. Per esperti.',
+    'Slow Mover': 'Quanto tempo usa per mossa nelle partite a tempo. Non conta nell\'analisi.',
+    SyzygyPath: 'Cartella delle tablebase Syzygy, per finali perfetti. Più cartelle si separano con punto e virgola.',
+    SyzygyProbeDepth: 'Profondità minima da cui consultare le tablebase.',
+    Syzygy50MoveRule: 'Tiene conto della regola delle 50 mosse quando consulta le tablebase.',
+    SyzygyProbeLimit: 'Numero massimo di pezzi per cui consultare le tablebase.',
+    EvalFile: 'File della rete neurale di valutazione. Lascia quello predefinito, se non sai quale usare.',
+    EvalFileSmall: 'File della rete neurale piccola. Lascia quello predefinito, se non sai quale usare.',
+    'Debug Log File': 'File in cui il motore scrive tutto ciò che riceve e risponde. Serve solo per cercare errori.',
+    NumaPolicy: 'Come distribuire il lavoro sui processori nei computer con più schede. Lascia auto.',
+    'Use NNUE': 'Usa la rete neurale per valutare le posizioni.',
+    Contempt: 'Quanto il motore evita la patta. Per l\'analisi conviene 0.',
+    'Analysis Contempt': 'Per quale lato vale il contempt durante l\'analisi.',
+  },
+  en: {
+    Threads: 'How many processors the engine uses. More processors, faster analysis; fewer remain for other programs.',
+    Hash: 'Memory to remember positions already seen. More memory helps long analyses; too much slows the start.',
+    'Clear Hash': 'Empties the memory of positions already seen.',
+    Ponder: 'The engine also thinks during the opponent\'s turn. Not needed for analysis.',
+    MultiPV: 'How many different lines the engine shows.',
+    'Skill Level': 'Playing strength, from 0 to 20. Below 20 the engine makes mistakes on purpose: keep 20 for analysis.',
+    'Move Overhead': 'Milliseconds kept in reserve for each move in timed games. Not used in analysis.',
+    nodestime: 'Uses nodes instead of time in timed games. For experts.',
+    'Slow Mover': 'How much time it uses per move in timed games. Not used in analysis.',
+    SyzygyPath: 'Folder of the Syzygy tablebases, for perfect endgames. Separate several folders with semicolons.',
+    SyzygyProbeDepth: 'Minimum depth from which the tablebases are used.',
+    Syzygy50MoveRule: 'Takes the 50-move rule into account when using the tablebases.',
+    SyzygyProbeLimit: 'Maximum number of pieces for which the tablebases are used.',
+    EvalFile: 'File of the evaluation neural network. Keep the default if you are not sure.',
+    EvalFileSmall: 'File of the small neural network. Keep the default if you are not sure.',
+    'Debug Log File': 'File where the engine writes everything it receives and answers. Only for finding errors.',
+    NumaPolicy: 'How to spread the work over processors on computers with several boards. Keep auto.',
+    'Use NNUE': 'Uses the neural network to evaluate positions.',
+    Contempt: 'How much the engine avoids draws. For analysis 0 is best.',
+    'Analysis Contempt': 'Which side the contempt applies to during analysis.',
+  },
+};
+
+/** Spiegazione di un'impostazione del motore, se la conosciamo. */
+export const optionHelp = (name) => OPTION_HELP[locale.language][name] ?? '';
 
 export const LANGUAGES = Object.keys(MESSAGES);
 export const locale = reactive({ language: 'it' });

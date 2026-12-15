@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { formatNumber, formatSpeed, t } from '../i18n.js';
-import { analyze, clearAnalysis, currentEngine, releaseEngine, stopAnalysis, store } from '../store.js';
+import { analyze, clearAnalysis, currentEngine, localBusy, releaseEngine, stopAnalysis, store } from '../store.js';
 import { START, arrowsFor, ending, formatScore, isValidFen, turnOf, whiteChances } from '../lib/position.js';
 import { findOption } from '../lib/uci.js';
 import { local } from '../local.js';
@@ -20,7 +20,7 @@ const view = computed(() => store.analysis);
 const turn = computed(() => turnOf(local.fen));
 const over = computed(() => ending(local.fen));
 const lines = computed(() => view.value.lines.filter(Boolean));
-const busy = computed(() => ['booting', 'searching'].includes(view.value.state));
+const busy = localBusy;
 const shapes = computed(() => arrowsFor(lines.value));
 const maxLines = computed(() => Math.min(Number(findOption(currentEngine.value.default, 'MultiPV')?.max) || 1, 10));
 const score = computed(() => (over.value ? t(over.value) : lines.value[0] ? formatScore(lines.value[0], turn.value) : '–'));
@@ -70,12 +70,33 @@ watch(typed, (text) => {
 // Linee e profondita' nuove si applicano all'analisi in corso
 watch(() => [local.depth, local.lines], () => { if (busy.value) run(); });
 
+// La scacchiera segue la finestra, come nella versione 1.0: la larghezza
+// lascia posto alla colonna della valutazione, l'altezza ai pulsanti sotto.
+const root = ref(null);
+const row = ref(null);
+const size = ref(320);
+function fit() {
+  const main = root.value?.closest('main');
+  if (!main || !row.value) return;
+  const width = root.value.clientWidth - 20 - 24 - 250;
+  const top = row.value.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+  const height = main.clientHeight - top - 52;
+  size.value = Math.max(240, Math.min(720, Math.floor(Math.min(width, height) / 8) * 8));
+}
+let observer;
+onMounted(() => {
+  observer = new ResizeObserver(fit);
+  observer.observe(root.value.closest('main'));
+  fit();
+});
+onBeforeUnmount(() => observer?.disconnect());
+
 // Chi torna a "Con MindTheCheck" non ha bisogno che il motore resti acceso
 onBeforeUnmount(releaseEngine);
 </script>
 
 <template>
-  <div>
+  <div ref="root">
     <label class="d-block mb-3">
       <span class="hint">{{ t('fen') }}</span>
       <input v-model="typed" type="text" class="form-control fen" :class="{ 'is-invalid': !valid }" spellcheck="false">
@@ -84,9 +105,9 @@ onBeforeUnmount(releaseEngine);
 
     <div class="top">
       <div>
-        <div class="board-row">
-          <Board :fen="local.fen" :last-move="local.lastMove" :shapes="shapes" :orientation="orientation" @move="play" />
-          <EvalGauge :chances="chances" :orientation="orientation" :label="score" />
+        <div ref="row" class="board-row">
+          <Board :fen="local.fen" :last-move="local.lastMove" :shapes="shapes" :orientation="orientation" :size="size" @move="play" />
+          <EvalGauge :chances="chances" :orientation="orientation" :label="score" :height="size" />
         </div>
         <div class="tools">
           <button type="button" class="btn btn-plain" :title="t('back')" :aria-label="t('back')" :disabled="!history.length" @click="back">
@@ -127,7 +148,7 @@ onBeforeUnmount(releaseEngine);
 .board-row { display: flex; gap: 6px; }
 .tools { display: flex; gap: 6px; margin-top: 8px; }
 .tools .btn { padding: 5px 14px; line-height: 1; }
-.side { flex: 1; min-width: 0; max-width: 320px; }
+.side { flex: 1; min-width: 230px; max-width: 320px; }
 .score-row { display: flex; align-items: center; gap: 10px; }
 .score { font-size: 2.25rem; font-weight: 700; line-height: 1.2; color: var(--mtc-score); font-variant-numeric: tabular-nums; }
 .spinner { color: var(--mtc-score); }

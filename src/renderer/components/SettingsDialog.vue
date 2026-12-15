@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { t } from '../i18n.js';
+import { optionHelp, t } from '../i18n.js';
 import { currentEngine, setOptions } from '../store.js';
 import { clampInteger, optionValue, withOption } from '../lib/uci.js';
 
@@ -22,7 +22,7 @@ defineExpose({ open });
 
 const describe = (def) =>
   def.type === 'check' ? '' : t('default_value', { value: shown(def) === '' ? t('no_value') : shown(def) });
-const changed = (f) => f.value !== shown(f.def);
+const changed = (f) => String(f.value) !== String(shown(f.def));
 
 function restore() {
   for (const f of fields.value) f.value = shown(f.def);
@@ -49,15 +49,16 @@ function save() {
         <label v-for="f in fields" :key="f.def.name" class="setting">
           <span>
             <span :class="{ changed: changed(f) }">{{ f.def.name }}</span>
-            <span class="hint d-block">{{ describe(f.def) }}</span>
+            <span v-if="optionHelp(f.def.name)" class="help d-block">{{ optionHelp(f.def.name) }}</span>
+            <span class="hint d-block">{{ describe(f.def) }}<template v-if="changed(f)"> · {{ t('changed_hint') }}</template></span>
           </span>
-          <input v-if="f.def.type === 'check'" v-model="f.value" type="checkbox" class="form-check-input">
-          <select v-else-if="f.def.type === 'combo'" v-model="f.value" class="form-select">
+          <input v-if="f.def.type === 'check'" v-model="f.value" type="checkbox" class="form-check-input" :class="{ changed: changed(f) }">
+          <select v-else-if="f.def.type === 'combo'" v-model="f.value" class="form-select" :class="{ changed: changed(f) }">
             <option v-for="v in f.def.vars" :key="v">{{ v }}</option>
           </select>
           <input v-else-if="f.def.type === 'spin'" v-model="f.value" type="number" step="1" :min="f.def.min" :max="f.def.max"
-            class="form-control text-center">
-          <input v-else v-model.trim="f.value" type="text" class="form-control text" spellcheck="false">
+            class="form-control text-center" :class="{ changed: changed(f) }">
+          <input v-else v-model.trim="f.value" type="text" class="form-control text" :class="{ changed: changed(f) }" spellcheck="false">
         </label>
       </div>
       <footer>
@@ -72,7 +73,8 @@ function save() {
 <style scoped>
 .fields { max-height: 60vh; overflow-y: auto; padding: 4px 20px; }
 .setting:last-child { border-bottom: 0; }
-.changed { font-weight: 600; }
+span.changed { font-weight: 600; }
+.help { font-size: 0.8125rem; max-width: 330px; margin: 2px 0; }
 .setting .text { width: 260px; }
 .form-check-input { flex: none; margin: 0; }
 </style>

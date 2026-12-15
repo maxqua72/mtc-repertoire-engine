@@ -2,13 +2,13 @@
 // Icone Lucide, come nell'app web
 import {
   ArrowUpDown, ChessKnight, ChevronDown, ChevronLeft, ChevronUp, ChevronsLeft, Cpu, LoaderCircle,
-  MemoryStick, Play, Plug, Plus, SlidersHorizontal, Square, Trash2,
+  MemoryStick, Play, Plug, PlugZap, Plus, SlidersHorizontal, Square, Trash2, Unplug,
 } from '@lucide/vue';
 
 const ICONS = {
   flip: ArrowUpDown, local: ChessKnight, expand: ChevronDown, back: ChevronLeft, collapse: ChevronUp,
   start: ChevronsLeft, threads: Cpu, working: LoaderCircle, memory: MemoryStick, play: Play, web: Plug,
-  add: Plus, settings: SlidersHorizontal, stop: Square, remove: Trash2,
+  add: Plus, connected: PlugZap, disconnected: Unplug, settings: SlidersHorizontal, stop: Square, remove: Trash2,
 };
 defineProps({ name: String, size: { type: Number, default: 16 } });
 </script>

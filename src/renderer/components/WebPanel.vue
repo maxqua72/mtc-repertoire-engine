@@ -1,11 +1,9 @@
 <script setup>
 import { computed } from 'vue';
 import { formatSpeed, t } from '../i18n.js';
-import { currentEngine, store } from '../store.js';
+import { currentEngine, store, webInUse as inUse } from '../store.js';
 import Icon from './Icon.vue';
 
-// Spento "Motore esterno", la pagina resta collegata ma senza motore
-const inUse = computed(() => store.web.connected && !!store.web.engine);
 const details = computed(() => {
   const { searching, depth, nps } = store.web;
   if (!searching) return t('idle');

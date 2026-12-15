@@ -12,6 +12,8 @@ const TEXTS = {
     downloaded_detail: 'Riavvia l\'applicazione per installarla.',
     restart: 'Riavvia e installa',
     later: 'Più tardi',
+    title_connected: 'collegato a MindTheCheck',
+    title_working: 'il motore sta calcolando',
   },
   en: {
     port_busy: 'Port 28080 is already in use by another program. Close it and open the application again.',
@@ -25,6 +27,8 @@ const TEXTS = {
     downloaded_detail: 'Restart the application to install it.',
     restart: 'Restart and install',
     later: 'Later',
+    title_connected: 'connected to MindTheCheck',
+    title_working: 'the engine is thinking',
   },
 };
 

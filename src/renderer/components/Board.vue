@@ -1,10 +1,10 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chess } from 'chess.js';
 import { Chessground } from 'chessground';
 import { legalDests, turnOf } from '../lib/position.js';
 
-const props = defineProps({ fen: String, lastMove: Array, shapes: Array, orientation: String });
+const props = defineProps({ fen: String, lastMove: Array, shapes: Array, orientation: String, size: { type: Number, default: 320 } });
 const emit = defineEmits(['move']);
 const element = ref(null);
 let board;
@@ -32,15 +32,17 @@ onMounted(() => { board = Chessground(element.value, { ...view(), coordinates: t
 onBeforeUnmount(() => board?.destroy());
 
 watch(() => [props.fen, props.orientation, props.lastMove], () => board?.set(view()));
+// Chessground ricalcola le case quando cambia la dimensione
+watch(() => props.size, () => nextTick(() => board?.redrawAll()));
 watch(() => props.shapes, (shapes) => board?.setAutoShapes(shapes));
 </script>
 
 <template>
-  <div class="board"><div ref="element" class="ground"></div></div>
+  <div class="board" :style="{ width: size + 'px', height: size + 'px' }"><div ref="element" class="ground"></div></div>
 </template>
 
 <style scoped>
-.board { width: 320px; height: 320px; flex: none; }
+.board { flex: none; }
 .ground { width: 100%; height: 100%; }
 .board :deep(cg-board) { background-image: url('../assets/brown.svg'); }
 /* coordinate dentro le case, come nell'app web */

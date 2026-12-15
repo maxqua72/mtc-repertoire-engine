@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { t } from '../i18n.js';
+import { optionHelp, t } from '../i18n.js';
 import { currentEngine, setOption, store, valueOf } from '../store.js';
 import { findOption, suggestedHash } from '../lib/uci.js';
 import Icon from './Icon.vue';
@@ -9,35 +9,40 @@ import SettingsDialog from './SettingsDialog.vue';
 
 // Impostazioni del motore scelto: valgono per MindTheCheck e per l'analisi locale
 const settings = ref(null);
-const has = (name) => !!findOption(currentEngine.value.default, name);
-const limit = (name) => Number(findOption(currentEngine.value.default, name)?.max) || undefined;
+const def = (name) => findOption(currentEngine.value.default, name);
+const limit = (name) => Number(def(name)?.max) || undefined;
+const changed = (name) => valueOf(name) !== def(name)?.default;
 // Un valore gia' salvato piu' alto dei processori del computer non si tocca
 const threadsMax = computed(() =>
   Math.min(limit('Threads') ?? Infinity, Math.max(store.cpus, valueOf('Threads'))));
+const fields = computed(() => [
+  def('Threads') && { name: 'Threads', label: t('threads'), icon: 'threads', max: threadsMax.value, note: t('threads_short', { n: store.cpus }) },
+  def('Hash') && { name: 'Hash', label: t('memory_mb'), icon: 'memory', max: limit('Hash'), note: t('memory_short', { n: suggestedHash(store.memory) }) },
+].filter(Boolean));
 </script>
 
 <template>
   <div class="bar">
-    <strong class="name">{{ currentEngine.name }}</strong>
-    <label v-if="has('Threads')" class="field" :title="t('threads_hint', { n: store.cpus })">
-      <Icon name="threads" /> {{ t('threads') }}
-      <NumberField :model-value="valueOf('Threads')" :max="threadsMax" @update:model-value="setOption('Threads', $event)" />
-      <span class="hint">{{ t('threads_short', { n: store.cpus }) }}</span>
-    </label>
-    <label v-if="has('Hash')" class="field">
-      <Icon name="memory" /> {{ t('memory') }}
-      <NumberField :model-value="valueOf('Hash')" :max="limit('Hash')" @update:model-value="setOption('Hash', $event)" />
-      <span class="hint">{{ t('memory_short', { n: suggestedHash(store.memory) }) }}</span>
-    </label>
-    <button type="button" class="link" @click="settings.open()"><Icon name="settings" /> {{ t('all_settings') }}</button>
+    <div v-for="f in fields" :key="f.name" class="field">
+      <label :for="'opt-' + f.name" :title="optionHelp(f.name)"><Icon :name="f.icon" /> {{ f.label }}</label>
+      <div class="value">
+        <NumberField :id="'opt-' + f.name" :model-value="valueOf(f.name)" :max="f.max" :class="{ changed: changed(f.name) }"
+          @update:model-value="setOption(f.name, $event)" />
+        <span class="hint">{{ f.note }}</span>
+        <button v-if="changed(f.name)" type="button" class="link hint-link" :title="t('default_value', { value: def(f.name).default })"
+          @click="setOption(f.name, def(f.name).default)">{{ t('use_default') }}</button>
+      </div>
+    </div>
+    <button type="button" class="link all" @click="settings.open()"><Icon name="settings" /> {{ t('all_settings') }}</button>
     <SettingsDialog ref="settings" />
   </div>
 </template>
 
 <style scoped>
-.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 12px 24px; border-bottom: 1px solid var(--mtc-border); }
-.name { font-weight: 600; font-size: 1rem; }
-.field { display: flex; align-items: center; gap: 6px; }
-.field .form-control { width: 84px; padding: 3px 6px; }
-.link { display: flex; align-items: center; gap: 6px; }
+.bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 32px; padding: 10px 24px 14px; border-bottom: 1px solid var(--mtc-border); }
+.field label { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 0.875rem; color: var(--mtc-text-muted); }
+.value { display: flex; align-items: center; gap: 8px; }
+.value .form-control { width: 84px; padding: 3px 6px; }
+.hint-link { font-size: 0.8125rem; }
+.all { display: flex; align-items: center; gap: 6px; padding-bottom: 5px; }
 </style>

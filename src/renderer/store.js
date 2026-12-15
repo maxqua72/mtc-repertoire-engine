@@ -1,4 +1,4 @@
-import { computed, reactive, toRaw } from 'vue';
+import { computed, reactive, toRaw, watch } from 'vue';
 import { locale } from './i18n.js';
 import { Analysis } from './lib/analysis.js';
 import { optionValue, withOption } from './lib/uci.js';
@@ -19,6 +19,9 @@ export const store = reactive({
 });
 
 export const currentEngine = computed(() => store.engines[store.current] ?? null);
+// Spento "Motore esterno", la pagina resta collegata ma senza motore
+export const webInUse = computed(() => store.web.connected && !!store.web.engine);
+export const localBusy = computed(() => ['booting', 'searching'].includes(store.analysis.state));
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 let socket;
@@ -150,6 +153,11 @@ export async function init() {
     store.error = 'error_server';
   };
   store.ready = true;
+
+  // Titolo e icona nella barra delle applicazioni, utili con la finestra ridotta
+  watch(() => [webInUse.value, !!store.web.searching || localBusy.value, locale.language], ([connected, working]) => {
+    window.electron.setActivity({ connected, working });
+  }, { immediate: true });
 }
 
 function receive(message) {
