@@ -12,7 +12,7 @@ module.exports = {
     {
       name: '@electron-forge/maker-squirrel',
       config: {
-        authors: 'maxqua72',
+        authors: 'Massimo Quagliani (MindTheCheck)',
         setupIcon: 'assets/icon.ico',
         description: 'Application to load and use local chess engines as external engine for Mind The Check Openings Repertoire'
       }
