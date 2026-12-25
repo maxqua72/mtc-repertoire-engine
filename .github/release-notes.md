@@ -5,12 +5,18 @@ La finestra ha due schede:
 - **Con MindTheCheck**: il motore lavora per **MindTheCheck Openings Repertoire**
 - **Analisi locale**: il motore analizza una posizione scelta da te
 
+## Novità della versione 1.1.1
+- **Stato del collegamento sempre giusto**: dopo una sospensione del computer la finestra poteva restare su "In attesa di MindTheCheck" anche con MindTheCheck collegato e il motore al lavoro. Ora si ricollega da sola.
+- L'avviso "Il servizio locale si è interrotto" compare solo quando serve, e sparisce se il servizio riparte.
+
+Chi ha già la 1.1.0 riceve l'aggiornamento alla prossima apertura dell'applicazione.
+
 ## Novità della versione 1.1.0
 - **Finestra nuova**, in italiano e inglese. Il motore si sceglie da un menu sul suo nome, con accanto il percorso del file; dallo stesso menu si aggiungono e si rimuovono i motori.
 - **Processori e memoria** in primo piano, con un valore consigliato che si imposta con un clic. Le altre impostazioni sono in "Tutte le impostazioni", con una breve spiegazione per le più comuni. I valori diversi da quelli predefiniti sono evidenziati e si ripristinano con "predefinito".
 - **Stato del collegamento**: la spina sulla scheda "Con MindTheCheck" mostra se MindTheCheck è collegato; si vedono anche profondità e velocità del motore al lavoro.
 - **Anche con la finestra ridotta a icona**: l'ingranaggio dell'icona gira mentre il motore calcola e un pallino verde indica il collegamento con MindTheCheck.
-- **Modifiche subito valide** con la prossima versione di MindTheCheck, senza spegnere e riaccendere "Motore esterno". Con la versione attuale valgono dal collegamento successivo.
+- **Modifiche subito valide**, senza spegnere e riaccendere "Motore esterno".
 - **Analisi locale**: barra della valutazione accanto alla scacchiera, come in MindTheCheck, e barra con vittoria, patta e sconfitta (_WDL_). La scacchiera segue la dimensione della finestra; le mosse si giocano sulla scacchiera o cliccando sulle linee, si torna alla mossa precedente e si ruota la scacchiera.
 - **Motore che non risponde**: dopo 30 secondi viene lasciato, con un messaggio, invece di restare in attesa.
 - Non c'è più da scegliere tra uso esterno e locale: il motore va a chi lo chiede per ultimo.

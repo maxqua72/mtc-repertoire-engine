@@ -1,6 +1,7 @@
 import { computed, reactive, toRaw, watch } from 'vue';
 import { locale } from './i18n.js';
 import { Analysis } from './lib/analysis.js';
+import { Link } from './lib/link.js';
 import { optionValue, withOption } from './lib/uci.js';
 
 const PORT = 28080;
@@ -24,11 +25,9 @@ export const webInUse = computed(() => store.web.connected && !!store.web.engine
 export const localBusy = computed(() => ['booting', 'searching'].includes(store.analysis.state));
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-let socket;
+let link;
 
-function send(message) {
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
-}
+const send = (message) => link?.send(message);
 
 const analysis = new Analysis(send, ({ state, info, error }) => {
   const view = store.analysis;
@@ -144,14 +143,19 @@ export async function init() {
 
   // Il codice distingue questa finestra dalle pagine web
   const token = await window.electron.getServerToken();
-  socket = new WebSocket(`ws://127.0.0.1:${PORT}?client-type=internal&token=${token}`);
-  socket.onmessage = ({ data }) => receive(JSON.parse(data));
-  socket.onclose = () => {
-    store.web = { connected: false };
-    store.testing = false;
-    analysis.reset();
-    store.error = 'error_server';
-  };
+  // Appena collegata, la finestra riceve dal server lo stato di MindTheCheck
+  link = new Link(`ws://127.0.0.1:${PORT}?client-type=internal&token=${token}`, {
+    onMessage: receive,
+    onDown: () => {
+      store.web = { connected: false };
+      store.testing = false;
+      analysis.reset();
+    },
+    onSilent: () => { store.error = 'error_server'; },
+    onUp: () => { if (store.error === 'error_server') store.error = null; },
+  });
+  // Dopo una sospensione l'utente torna alla finestra: si riprova senza aspettare
+  window.addEventListener('focus', () => link.check());
   store.ready = true;
 
   // Titolo e icona nella barra delle applicazioni, utili con la finestra ridotta
