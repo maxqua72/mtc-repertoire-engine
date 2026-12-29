@@ -10,7 +10,7 @@ La finestra ha due schede:
 - **Non c'è niente da impostare in più.** Il numero di **Processori** dice quanti se ne possono usare in tutto:
   - nell'**analisi di una posizione** c'è un motore solo, che li usa tutti;
   - in **Cerca linee** ogni motore ne usa uno: con 4 processori lavorano 4 motori, con 8 o più ne lavorano 8, il massimo. Anche la **Memoria** viene divisa. Ogni motore occupa circa mezzo gigabyte: se la memoria libera è poca ne partono meno.
-- La scheda "Con MindTheCheck" lo mostra con i valori scelti da te, e durante la ricerca dice quanti motori sono al lavoro.
+- La scheda "Con MindTheCheck" lo mostra con un disegno e con i valori scelti da te. Durante la ricerca compare "Cerca linee in corso" e in alto si leggono i processori davvero in uso.
 - I motori in più si spengono da soli alla fine della ricerca.
 
 Se **Processori** è 1, anche Cerca linee usa un motore solo: conviene scegliere il valore consigliato. Per usare più motori serve anche la nuova versione di MindTheCheck Openings Repertoire.

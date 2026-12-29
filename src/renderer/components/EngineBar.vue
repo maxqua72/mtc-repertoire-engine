@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { optionHelp, t } from '../i18n.js';
-import { currentEngine, setOption, store, valueOf } from '../store.js';
+import { currentEngine, findingLines, setOption, store, valueOf } from '../store.js';
 import { findOption, suggestedHash } from '../lib/uci.js';
 import Icon from './Icon.vue';
 import NumberField from './NumberField.vue';
@@ -26,8 +26,14 @@ const fields = computed(() => [
 <template>
   <div class="bar">
     <div v-for="f in fields" :key="f.name" class="field">
-      <label :for="'opt-' + f.name" :title="optionHelp(f.name)"><Icon :name="f.icon" /> {{ f.label }}</label>
-      <div class="value">
+      <label :for="'opt-' + f.name" :title="optionHelp(f.name)"><Icon :name="f.icon" /> {{ f.name === 'Threads' && findingLines ? t('threads_in_use') : f.label }}</label>
+      <!-- durante Cerca linee: i processori davvero in uso, non il numero scelto -->
+      <div v-if="f.name === 'Threads' && findingLines" class="value">
+        <input :id="'opt-' + f.name" type="text" class="form-control text-center" :value="store.web.engines" disabled>
+        <span class="hint">{{ f.note }}</span>
+        <span class="hint">{{ t('threads_lines', { n: valueOf(f.name) }) }}</span>
+      </div>
+      <div v-else class="value">
         <NumberField :id="'opt-' + f.name" :model-value="valueOf(f.name)" :max="f.max" :class="{ changed: changed(f.name) }"
           @update:model-value="setOption(f.name, $event)" />
         <span v-if="f.note" class="hint">{{ f.note }}</span>

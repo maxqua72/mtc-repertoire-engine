@@ -22,6 +22,8 @@ export const store = reactive({
 export const currentEngine = computed(() => store.engines[store.current] ?? null);
 // Spento "Motore esterno", la pagina resta collegata ma senza motore
 export const webInUse = computed(() => store.web.connected && !!store.web.engine);
+// Cerca linee: piu' motori insieme, ognuno con un processore. Il numero scelto non e' quello in uso
+export const findingLines = computed(() => webInUse.value && store.web.engines > 1);
 export const localBusy = computed(() => ['booting', 'searching'].includes(store.analysis.state));
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
