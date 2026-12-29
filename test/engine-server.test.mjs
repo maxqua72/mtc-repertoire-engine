@@ -5,7 +5,7 @@ import { networkInterfaces } from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import { createEngineServer } from '../src/main/engine-server.js';
+import { createEngineServer, MAX_WORKERS } from '../src/main/engine-server.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const fake = path.join(dir, 'fake-engine.mjs');
@@ -39,8 +39,8 @@ afterEach(async () => {
   await server.close();
 });
 
-function connect({ type = 'external', origin = ORIGIN, token, host = '127.0.0.1', v } = {}) {
-  const ws = new WebSocket(`ws://${host}:${port}?client-type=${type}${token ? '&token=' + token : ''}${v ? '&v=' + v : ''}`, origin ? { origin } : {});
+function connect({ type = 'external', origin = ORIGIN, token, host = '127.0.0.1', v, worker } = {}) {
+  const ws = new WebSocket(`ws://${host}:${port}?client-type=${type}${token ? '&token=' + token : ''}${v ? '&v=' + v : ''}${worker ? '&worker=1' : ''}`, origin ? { origin } : {});
   const seen = [];
   const client = {
     ws, seen,
@@ -249,4 +249,67 @@ test('messaggi troppo grandi', async () => {
   web.ws.send('x'.repeat(70000));
   await web.closed;
   assert.ok(await connect());
+});
+
+const bootWorker = async () => {
+  const w = await connect({ worker: true });
+  w.send({ msgtype: 'setup.boot-engine', engine: { name: 'Fake 1.0' } });
+  return w;
+};
+const running = () => spawned.filter((s) => s.child.exitCode === null).length;
+
+test('motori in piu\' per la stessa pagina', async () => {
+  const web = await bootWeb();
+  assert.equal((await web.until(type('setup.connected'))).data.workers, MAX_WORKERS);
+  const pool = await Promise.all(Array.from({ length: 3 }, bootWorker));
+  for (const w of pool) await w.until(type('setup.boot-engine-ack'));
+  assert.equal(running(), 4);
+  // ognuno risponde al suo collegamento
+  pool[0].uci('position fen uno'); pool[1].uci('position fen due');
+  await pool[0].until(line('info string got position fen uno'));
+  await pool[1].until(line('info string got position fen due'));
+  assert.ok(!pool[0].seen.some(line('info string got position fen due')));
+  assert.ok(!web.seen.some(line('info string got position fen uno')));
+  // stesse regole del principale
+  pool[0].uci('setoption name Debug Log File value C:\\x');
+  pool[0].uci('setoption name Threads value 1');
+  await pool[0].until(line('info string got setoption name Threads value 1'));
+  assert.ok(!pool[0].seen.some((m) => String(m.data).includes('Debug Log File value')));
+  // chiuso uno, si ferma solo il suo
+  const gone = new Promise((r) => spawned[1].child.once('close', r));
+  pool[0].ws.close();
+  await gone;
+  assert.equal(running(), 3);
+  // chiusa la pagina si fermano tutti
+  const all = Promise.all(spawned.slice(2).map((s) => new Promise((r) => s.child.once('close', r))));
+  web.ws.close();
+  await Promise.all([pool[1].closed, pool[2].closed, all]);
+  assert.equal(running(), 0);
+});
+
+test('i motori in piu\' hanno un limite e servono solo a chi usa il principale', async () => {
+  const early = await bootWorker();
+  assert.equal(await early.closed, 'Engine not available');
+  const web = await bootWeb();
+  const other = await connect({ worker: true, origin: 'https://mindthecheck.com' });
+  other.send({ msgtype: 'setup.boot-engine', engine: { name: 'Fake 1.0' } });
+  assert.equal(await other.closed, 'Engine not available');
+  const pool = await Promise.all(Array.from({ length: MAX_WORKERS + 1 }, bootWorker));
+  assert.equal(await Promise.race(pool.map((w) => w.closed)), 'Engine not available');
+  assert.equal(running(), MAX_WORKERS + 1);
+  assert.ok(!web.seen.some(type('setup.boot-engine-error')));
+});
+
+test('se la finestra prende il motore si chiudono anche quelli in piu\'', async () => {
+  const win = await openWindow();
+  const web = await bootWeb();
+  const w = await bootWorker();
+  await w.until(type('setup.boot-engine-ack'));
+  const gone = new Promise((r) => spawned[1].child.once('close', r));
+  w.uci('go depth 5');
+  await win.until(state((d) => d.searching && d.nps === 4100000));
+  win.send({ msgtype: 'setup.boot-engine', engine: { path: fake } });
+  await win.until(type('setup.boot-engine-ack'));
+  await Promise.all([web.closed, w.closed, gone]);
+  assert.equal(running(), 1);
 });

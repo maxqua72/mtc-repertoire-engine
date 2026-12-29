@@ -10,6 +10,8 @@ import {
 
 const QUIT_TIMEOUT = 2000;
 const TEST_TIMEOUT = 15000;
+// Motori in piu' che una pagina puo' avviare, oltre al principale: Cerca linee analizza piu' posizioni insieme
+export const MAX_WORKERS = 8;
 const STATUS_INTERVAL = 500; // durante l'analisi arrivano decine di righe al secondo
 
 const sameToken = (a, b) => {
@@ -26,6 +28,9 @@ const sameToken = (a, b) => {
  * - client "external": l'app web, riconosciuta dall'origine. Puo' avviare solo
  *   i motori gia' configurati e inviare solo comandi UCI senza effetti sui file.
  *
+ * Una pagina collegata al motore principale puo' aprire altri collegamenti con worker=1: ognuno ha una copia
+ * dello stesso motore, fino a MAX_WORKERS. Vivono solo finche' il principale resta alla stessa pagina.
+ *
  * @param getConfig  configurazione corrente ({engines, 'current-engine', ...})
  * @param isApprovedPath  vero se l'utente ha scelto quel file dalla finestra
  */
@@ -34,6 +39,7 @@ export function createEngineServer({
 }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
   let current = null; // { child, owner, engine, expectedExit, exited, searching, depth, nps, pending }
+  const workers = new Map(); // ws -> run
   const children = new Set();
   let queue = Promise.resolve();
 
@@ -41,13 +47,17 @@ export function createEngineServer({
     if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
   };
   const isExternal = (ws) => ws.clientType === 'external';
+  const runOf = (ws) => (ws.worker ? workers.get(ws) : (current?.owner === ws ? current : undefined));
 
   // --- Stato per la finestra ---------------------------------------------
 
   function status() {
-    const web = [...wss.clients].filter((c) => isExternal(c) && c.readyState === WebSocket.OPEN);
+    const web = [...wss.clients].filter((c) => isExternal(c) && !c.worker && c.readyState === WebSocket.OPEN);
     const run = current && isExternal(current.owner) ? current : null;
     const page = run?.owner ?? web.at(-1);
+    // con piu' motori insieme: la velocita' e' la somma, la profondita' la maggiore
+    const busy = (run ? [run, ...workers.values()] : []).filter((r) => r.searching);
+    const speeds = busy.map((r) => r.nps).filter((n) => n);
     return {
       connected: web.length > 0,
       host: page?.host ?? null,
@@ -55,9 +65,9 @@ export function createEngineServer({
       live: !!page?.live,
       engine: run?.engine.name ?? null,
       path: run?.engine.path ?? null,
-      searching: !!run?.searching,
-      depth: run?.depth ?? null,
-      nps: run?.nps ?? null,
+      searching: busy.length > 0,
+      depth: busy.length > 1 ? Math.max(...busy.map((r) => r.depth ?? 0)) || null : (busy[0] ?? run)?.depth ?? null,
+      nps: speeds.length ? speeds.reduce((a, b) => a + b, 0) : run?.nps ?? null,
     };
   }
 
@@ -111,7 +121,9 @@ export function createEngineServer({
     child.stdin.on('error', () => {}); // EPIPE: il motore e' gia' uscito
     run.exited.then(() => {
       children.delete(child);
+      if (workers.get(owner) === run) workers.delete(owner);
       if (current === run) {
+        closeWorkers();
         current = null;
         pushStatusSoon(); // non subito: forse ne sta partendo un altro
       }
@@ -130,9 +142,15 @@ export function createEngineServer({
     clearTimeout(timer);
   }
 
+  // La chiusura del collegamento ferma il suo motore
+  function closeWorkers() {
+    for (const c of wss.clients) if (c.worker) c.close(1000, 'Engine not available');
+  }
+
   async function stopCurrent(nextOwner, reason = 'Engine taken by another client') {
     const run = current;
     if (!run) return;
+    closeWorkers();
     await stopRun(run);
     if (current === run) current = null;
     // Chi usava il motore non ricevera' piu' risposte: meglio chiudere, cosi'
@@ -167,6 +185,34 @@ export function createEngineServer({
       send(ws, { msgtype: 'setup.boot-engine-ack' });
       configChanged(); // la scelta puo' essere cambiata durante l'avvio
     } catch (err) {
+      if (run) run.expectedExit = true;
+      refuseBoot(ws, err.message);
+    }
+  });
+
+  /** Un motore in piu': una copia di quello che la stessa pagina sta gia' usando */
+  const bootWorker = (ws) => enqueue(async () => {
+    if (ws.readyState !== WebSocket.OPEN || workers.has(ws)) return;
+    const main = current;
+    if (!main || !isExternal(main.owner) || main.owner.origin !== ws.origin || workers.size >= MAX_WORKERS) {
+      return refuseBoot(ws, 'no main engine or too many engines');
+    }
+    let run;
+    try {
+      run = startProcess(ws, main.engine, (line) => {
+        if (line.trim() === 'uciok') {
+          for (const cmd of textOptionCommands(run.engine)) run.child.stdin.write(cmd + '\n');
+        }
+        trackAnalysis(run, line);
+        send(ws, { msgtype: 'uci.ack', data: line });
+      });
+      workers.set(ws, run);
+      run.started.catch(() => {});
+      await run.started;
+      if (ws.readyState !== WebSocket.OPEN) return void await stopRun(run);
+      send(ws, { msgtype: 'setup.boot-engine-ack' });
+    } catch (err) {
+      workers.delete(ws);
       if (run) run.expectedExit = true;
       refuseBoot(ws, err.message);
     }
@@ -247,6 +293,7 @@ export function createEngineServer({
 
   function onExternalMessage(ws, message) {
     const config = getConfig();
+    if (ws.worker && message.msgtype === 'setup.boot-engine') return bootWorker(ws);
     switch (message.msgtype) {
       case 'setup.get-available-engines':
         return send(ws, {
@@ -264,19 +311,20 @@ export function createEngineServer({
         return engine ? bootEngine(ws, engine) : refuseBoot(ws, 'engine not configured');
       }
       case 'uci': {
-        if (current?.owner !== ws) return;
-        const command = filterExternalCommand(message.ucicmd, current.engine);
+        const run = runOf(ws);
+        if (!run) return;
+        const command = filterExternalCommand(message.ucicmd, run.engine);
         if (command === null) return console.warn('External command ignored');
-        if (command === 'quit') current.expectedExit = true;
+        if (command === 'quit') run.expectedExit = true;
         // Le opzioni si cambiano solo a motore fermo
-        if (current.pending && !current.searching && command !== 'stop') {
-          for (const cmd of current.pending) current.child.stdin.write(cmd + '\n');
-          current.pending = null;
+        if (run.pending && !run.searching && command !== 'stop') {
+          for (const cmd of run.pending) run.child.stdin.write(cmd + '\n');
+          run.pending = null;
         }
-        current.child.stdin.write(command + '\n');
+        run.child.stdin.write(command + '\n');
         if (command.startsWith('go')) {
-          Object.assign(current, { searching: true, depth: null, nps: null });
-          pushStatus();
+          Object.assign(run, { searching: true, depth: null, nps: null });
+          pushStatusSoon();
         }
       }
     }
@@ -287,6 +335,8 @@ export function createEngineServer({
     ws.on('close', () => {
       // Senza questo il motore resterebbe a calcolare per nessuno
       pushStatus();
+      const worker = workers.get(ws);
+      if (worker) enqueue(() => stopRun(worker));
       if (current?.owner === ws) enqueue(() => (current?.owner === ws ? stopCurrent(ws) : undefined));
     });
     ws.on('message', (raw) => {
@@ -300,7 +350,7 @@ export function createEngineServer({
       if (isExternal(ws)) onExternalMessage(ws, message);
       else onInternalMessage(ws, message);
     });
-    send(ws, { msgtype: 'setup.connected' });
+    send(ws, isExternal(ws) ? { msgtype: 'setup.connected', data: { workers: MAX_WORKERS } } : { msgtype: 'setup.connected' });
     pushStatus();
   });
 
@@ -355,6 +405,8 @@ export function createEngineServer({
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.clientType = type;
       if (type === 'external') {
+        ws.origin = req.headers.origin;
+        ws.worker = new URL(req.url, 'ws://localhost').searchParams.get('worker') === '1';
         ws.host = new URL(req.headers.origin).host.replace(/^www\./, '');
         // Dalla versione 2 l'app web accetta cambi di impostazioni e di motore
         ws.live = Number(new URL(req.url, 'ws://localhost').searchParams.get('v')) >= 2;
