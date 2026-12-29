@@ -216,7 +216,7 @@ const MESSAGES = {
 // Spiegazioni delle impostazioni piu' comuni: il protocollo UCI non ne manda
 const OPTION_HELP = {
   it: {
-    Threads: 'Quanti processori si possono usare in tutto. Una posizione sola li usa tutti; Cerca linee li divide tra più motori. Più processori, analisi più rapida; ne restano meno per gli altri programmi.',
+    Threads: 'Quanti processori si possono usare in tutto. Per una posizione sola, usarne alcuni rende il giudizio più affidabile, ma aggiungerne altri non lo rende più rapido. Cerca linee invece va più veloce: usa un motore per processore, fino a 8.',
     Hash: 'Memoria per ricordare le posizioni già viste. Più memoria aiuta nelle analisi lunghe; troppa rallenta l\'avvio. Cerca linee la divide tra i suoi motori.',
     'Clear Hash': 'Svuota la memoria delle posizioni già viste.',
     Ponder: 'Il motore pensa anche durante il turno dell\'avversario. Non serve per l\'analisi.',
@@ -238,7 +238,7 @@ const OPTION_HELP = {
     'Analysis Contempt': 'Per quale lato vale il contempt durante l\'analisi.',
   },
   en: {
-    Threads: 'How many processors can be used in all. A single position uses them all; Find lines shares them among several engines. More processors, faster analysis; fewer remain for other programs.',
+    Threads: 'How many processors can be used in all. For a single position, using a few makes the evaluation more reliable, but adding more does not make it faster. Find lines does get faster: it uses one engine per processor, up to 8.',
     Hash: 'Memory to remember positions already seen. More memory helps long analyses; too much slows the start. Find lines shares it among its engines.',
     'Clear Hash': 'Empties the memory of positions already seen.',
     Ponder: 'The engine also thinks during the opponent\'s turn. Not needed for analysis.',
