@@ -5,7 +5,8 @@ import { networkInterfaces } from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import { createEngineServer, MAX_WORKERS } from '../src/main/engine-server.js';
+import { createEngineServer } from '../src/main/engine-server.js';
+import { MAX_WORKERS, enginesFor, workersFor } from '../src/main/policy.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const fake = path.join(dir, 'fake-engine.mjs');
@@ -13,10 +14,10 @@ const missing = path.join(dir, 'missing.exe');
 const ORIGIN = 'https://www.mindthecheck.com';
 const TOKEN = 'segreto';
 
-let server, port, config, spawned, clients;
+let server, port, config, spawned, clients, free;
 
 beforeEach(async () => {
-  spawned = []; clients = [];
+  spawned = []; clients = []; free = 32 * 1024 ** 3;
   config = {
     engines: [{
       name: 'Fake 1.0', path: fake, file: 'fake-engine.mjs',
@@ -26,7 +27,7 @@ beforeEach(async () => {
     'current-engine': 0,
   };
   server = createEngineServer({
-    port: 0, token: TOKEN, getConfig: () => config, isApprovedPath: (p) => p === fake,
+    port: 0, token: TOKEN, getConfig: () => config, isApprovedPath: (p) => p === fake, freeMemory: () => free,
     spawnEngine: (file, args, opts) => {
       const child = file === missing ? spawn(file, args, opts) : spawn(process.execPath, [file], opts);
       spawned.push({ file, child });
@@ -285,6 +286,39 @@ test('motori in piu\' per la stessa pagina', async () => {
   web.ws.close();
   await Promise.all([pool[1].closed, pool[2].closed, all]);
   assert.equal(running(), 0);
+});
+
+test('la finestra sa quanti motori lavorano insieme', async () => {
+  const win = await openWindow();
+  await bootWeb({ v: 2 });
+  await win.until(state((d) => d.engine && d.live && !d.pool && d.engines === 0));
+  const web = await bootWeb({ v: 3 });
+  await win.until(state((d) => d.pool && d.engines === 0));
+  const pool = await Promise.all([bootWorker(), bootWorker()]);
+  for (const w of pool) { await w.until(type('setup.boot-engine-ack')); w.uci('go depth 5'); }
+  await win.until(state((d) => d.engines === 2 && d.nps === 8200000 && d.depth === null));
+  win.seen.length = 0;
+  for (const w of pool) w.ws.close();
+  await win.until(state((d) => d.engines === 0 && !d.searching));
+  web.ws.close();
+  assert.deepEqual([undefined, 1, 4, 11].map((n) => enginesFor(n)), [1, 1, 4, 8]);
+});
+
+test('con poca memoria libera partono meno motori', async () => {
+  const gb = 1024 ** 3;
+  assert.deepEqual([1, 2, 3.3, 5, 32].map((n) => workersFor(n * gb)), [0, 0, 2, 5, 8]);
+  assert.deepEqual([enginesFor(11, 5), enginesFor(4, 5), enginesFor(11, 0)], [5, 4, 1]);
+  free = 3.3 * gb;
+  const win = await openWindow();
+  const web = await bootWeb({ v: 3 });
+  assert.equal((await web.until(type('setup.connected'))).data.workers, 2);
+  await win.until(state((d) => d.available === 2));
+  const a = await bootWorker();
+  await a.until(type('setup.boot-engine-ack'));
+  free = 2.5 * gb; // l'ha occupata il primo: il secondo parte lo stesso
+  const b = await bootWorker();
+  await b.until(type('setup.boot-engine-ack'));
+  assert.equal(await (await bootWorker()).closed, 'Engine not available');
 });
 
 test('i motori in piu\' hanno un limite e servono solo a chi usa il principale', async () => {

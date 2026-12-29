@@ -1,17 +1,16 @@
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
-  MAX_MESSAGE, isAllowedOrigin, filterExternalCommand, publicEngine,
+  MAX_MESSAGE, workersFor, isAllowedOrigin, filterExternalCommand, publicEngine,
   textOptionCommands, optionChanges, resolveExternalEngine, parseUciOption, lineSplitter,
 } from './policy.js';
 
 const QUIT_TIMEOUT = 2000;
 const TEST_TIMEOUT = 15000;
-// Motori in piu' che una pagina puo' avviare, oltre al principale: Cerca linee analizza piu' posizioni insieme
-export const MAX_WORKERS = 8;
 const STATUS_INTERVAL = 500; // durante l'analisi arrivano decine di righe al secondo
 
 const sameToken = (a, b) => {
@@ -29,17 +28,20 @@ const sameToken = (a, b) => {
  *   i motori gia' configurati e inviare solo comandi UCI senza effetti sui file.
  *
  * Una pagina collegata al motore principale puo' aprire altri collegamenti con worker=1: ognuno ha una copia
- * dello stesso motore, fino a MAX_WORKERS. Vivono solo finche' il principale resta alla stessa pagina.
+ * dello stesso motore, fino a MAX_WORKERS se la memoria libera basta. Vivono solo finche' il principale resta alla stessa pagina.
  *
  * @param getConfig  configurazione corrente ({engines, 'current-engine', ...})
  * @param isApprovedPath  vero se l'utente ha scelto quel file dalla finestra
  */
 export function createEngineServer({
-  port, token, getConfig, isApprovedPath, dev = false, spawnEngine = spawn,
+  port, token, getConfig, isApprovedPath, dev = false, spawnEngine = spawn, freeMemory = os.freemem,
 }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
   let current = null; // { child, owner, engine, expectedExit, exited, searching, depth, nps, pending }
   const workers = new Map(); // ws -> run
+  // Si decide prima di avviare il primo: poi la memoria libera cala per colpa loro
+  let allowed = 0;
+  const capacity = () => (workers.size ? allowed : (allowed = workersFor(freeMemory())));
   const children = new Set();
   let queue = Promise.resolve();
 
@@ -55,7 +57,7 @@ export function createEngineServer({
     const web = [...wss.clients].filter((c) => isExternal(c) && !c.worker && c.readyState === WebSocket.OPEN);
     const run = current && isExternal(current.owner) ? current : null;
     const page = run?.owner ?? web.at(-1);
-    // con piu' motori insieme: la velocita' e' la somma, la profondita' la maggiore
+    // con piu' motori insieme la velocita' e' la somma; la profondita' cambia da uno all'altro e non si dice
     const busy = (run ? [run, ...workers.values()] : []).filter((r) => r.searching);
     const speeds = busy.map((r) => r.nps).filter((n) => n);
     return {
@@ -66,7 +68,11 @@ export function createEngineServer({
       engine: run?.engine.name ?? null,
       path: run?.engine.path ?? null,
       searching: busy.length > 0,
-      depth: busy.length > 1 ? Math.max(...busy.map((r) => r.depth ?? 0)) || null : (busy[0] ?? run)?.depth ?? null,
+      // la pagina sa usare piu' motori insieme (dalla versione 3), e quanti ne ha avviati oltre al principale
+      pool: !!page?.pool,
+      engines: run ? workers.size : 0,
+      available: capacity(),
+      depth: workers.size ? null : run?.depth ?? null,
       nps: speeds.length ? speeds.reduce((a, b) => a + b, 0) : run?.nps ?? null,
     };
   }
@@ -121,7 +127,10 @@ export function createEngineServer({
     child.stdin.on('error', () => {}); // EPIPE: il motore e' gia' uscito
     run.exited.then(() => {
       children.delete(child);
-      if (workers.get(owner) === run) workers.delete(owner);
+      if (workers.get(owner) === run) {
+        workers.delete(owner);
+        pushStatusSoon();
+      }
       if (current === run) {
         closeWorkers();
         current = null;
@@ -194,7 +203,7 @@ export function createEngineServer({
   const bootWorker = (ws) => enqueue(async () => {
     if (ws.readyState !== WebSocket.OPEN || workers.has(ws)) return;
     const main = current;
-    if (!main || !isExternal(main.owner) || main.owner.origin !== ws.origin || workers.size >= MAX_WORKERS) {
+    if (!main || !isExternal(main.owner) || main.owner.origin !== ws.origin || workers.size >= capacity()) {
       return refuseBoot(ws, 'no main engine or too many engines');
     }
     let run;
@@ -207,6 +216,7 @@ export function createEngineServer({
         send(ws, { msgtype: 'uci.ack', data: line });
       });
       workers.set(ws, run);
+      pushStatusSoon();
       run.started.catch(() => {});
       await run.started;
       if (ws.readyState !== WebSocket.OPEN) return void await stopRun(run);
@@ -350,7 +360,7 @@ export function createEngineServer({
       if (isExternal(ws)) onExternalMessage(ws, message);
       else onInternalMessage(ws, message);
     });
-    send(ws, isExternal(ws) ? { msgtype: 'setup.connected', data: { workers: MAX_WORKERS } } : { msgtype: 'setup.connected' });
+    send(ws, isExternal(ws) ? { msgtype: 'setup.connected', data: { workers: capacity() } } : { msgtype: 'setup.connected' });
     pushStatus();
   });
 
@@ -408,8 +418,10 @@ export function createEngineServer({
         ws.origin = req.headers.origin;
         ws.worker = new URL(req.url, 'ws://localhost').searchParams.get('worker') === '1';
         ws.host = new URL(req.headers.origin).host.replace(/^www\./, '');
-        // Dalla versione 2 l'app web accetta cambi di impostazioni e di motore
-        ws.live = Number(new URL(req.url, 'ws://localhost').searchParams.get('v')) >= 2;
+        // Dalla versione 2 l'app web accetta cambi di impostazioni e di motore, dalla 3 usa piu' motori insieme
+        const version = Number(new URL(req.url, 'ws://localhost').searchParams.get('v'));
+        ws.live = version >= 2;
+        ws.pool = version >= 3;
       }
       wss.emit('connection', ws, req);
     });

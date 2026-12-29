@@ -14,6 +14,22 @@ export const DEFAULT_ORIGINS = [
   'https://mindthecheck.com',
 ];
 
+// Motori in piu' che una pagina puo' avviare, oltre al principale: Cerca linee analizza piu' posizioni insieme
+export const MAX_WORKERS = 8;
+
+const GB = 1024 ** 3;
+const WORKER_MEMORY = 0.6 * GB; // Stockfish 19 con 128 MB di memoria per le posizioni ne occupa circa 530
+const KEEP_FREE = 2 * GB;       // per il resto del computer
+
+/** Quanti motori in piu' si possono avviare con questa memoria libera (in byte) */
+export const workersFor = (free) => Math.max(0, Math.min(MAX_WORKERS, Math.floor((free - KEEP_FREE) / WORKER_MEMORY)));
+
+/**
+ * Come Cerca linee usa i processori scelti: un motore per posizione, un processore ciascuno (stessa regola dell'app web).
+ * available: quanti motori permette la memoria; uno solo non serve, c'e' gia' il principale.
+ */
+export const enginesFor = (threads, available = MAX_WORKERS) => Math.max(1, Math.min(Number(threads) || 1, available, MAX_WORKERS));
+
 // Dimensione massima di un messaggio e di un singolo comando UCI
 export const MAX_MESSAGE = 64 * 1024;
 export const MAX_COMMAND = 16 * 1024;

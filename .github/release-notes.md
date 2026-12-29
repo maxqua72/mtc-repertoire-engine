@@ -5,11 +5,21 @@ La finestra ha due schede:
 - **Con MindTheCheck**: il motore lavora per **MindTheCheck Openings Repertoire**
 - **Analisi locale**: il motore analizza una posizione scelta da te
 
+## Novità della versione 1.2.0
+- **Cerca linee molto più veloce**: MindTheCheck può usare più motori insieme, ognuno su una posizione diversa. In una prova su 40 posizioni si è passati da 8 minuti e mezzo a meno di 40 secondi.
+- **Non c'è niente da impostare in più.** Il numero di **Processori** dice quanti se ne possono usare in tutto:
+  - nell'**analisi di una posizione** c'è un motore solo, che li usa tutti;
+  - in **Cerca linee** ogni motore ne usa uno: con 4 processori lavorano 4 motori, con 8 o più ne lavorano 8, il massimo. Anche la **Memoria** viene divisa. Ogni motore occupa circa mezzo gigabyte: se la memoria libera è poca ne partono meno.
+- La scheda "Con MindTheCheck" lo mostra con i valori scelti da te, e durante la ricerca dice quanti motori sono al lavoro.
+- I motori in più si spengono da soli alla fine della ricerca.
+
+Se **Processori** è 1, anche Cerca linee usa un motore solo: conviene scegliere il valore consigliato. Per usare più motori serve anche la nuova versione di MindTheCheck Openings Repertoire.
+
+Chi ha già la 1.1.0 o la 1.1.1 riceve l'aggiornamento alla prossima apertura dell'applicazione.
+
 ## Novità della versione 1.1.1
 - **Stato del collegamento sempre giusto**: dopo una sospensione del computer la finestra poteva restare su "In attesa di MindTheCheck" anche con MindTheCheck collegato e il motore al lavoro. Ora si ricollega da sola.
 - L'avviso "Il servizio locale si è interrotto" compare solo quando serve, e sparisce se il servizio riparte.
-
-Chi ha già la 1.1.0 riceve l'aggiornamento alla prossima apertura dell'applicazione.
 
 ## Novità della versione 1.1.0
 - **Finestra nuova**, in italiano e inglese. Il motore si sceglie da un menu sul suo nome, con accanto il percorso del file; dallo stesso menu si aggiungono e si rimuovono i motori.
